@@ -1,0 +1,72 @@
+name: Phase 1 checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  foundation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgis:
+        image: postgis/postgis:17-3.5
+        env:
+          POSTGRES_PASSWORD: ci-only-owner
+          POSTGRES_DB: plantiq_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d plantiq_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      PLANTIQ_DATABASE_URL: postgresql+psycopg://plantiq_app:ci-only-runtime@127.0.0.1:5432/plantiq_test
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.12.13"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Isolated database, migration cycle and API
+        working-directory: apps/backend
+        env:
+          MIGRATION_URL: postgresql+psycopg://postgres:ci-only-owner@127.0.0.1:5432/plantiq_test
+          PGPASSWORD: ci-only-owner
+        run: |
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d plantiq_test -c "CREATE ROLE plantiq_app LOGIN PASSWORD 'ci-only-runtime'"
+          uv sync --locked
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run mypy
+          uv run pytest -q
+          uv run alembic upgrade head
+          uv run python - <<'PY'
+          import os, secrets
+          from sqlalchemy import create_engine
+          from plantiq.demo import seed
+          password = secrets.token_urlsafe(24)
+          with create_engine(os.environ["MIGRATION_URL"]).begin() as db:
+              seed(db,password)
+          print("::add-mask::" + password)
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              print("DEMO_PASSWORD=" + password, file=env)
+          PY
+      - name: Web quality and build
+        working-directory: apps/web
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm run build
+          npx playwright install --with-deps chromium
+      - name: Browser journeys
+        run: |
+          (cd apps/backend && uv run --frozen uvicorn plantiq.api:create_app --factory --host 127.0.0.1 --port 8100 --no-proxy-headers) &
+          cd apps/web
+          npm start &
+          curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:3100/ -o /dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3100/api/session)" = "401"
+          npm test

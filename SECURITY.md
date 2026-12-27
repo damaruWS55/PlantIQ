@@ -1,6 +1,6 @@
 # Security and governance
 
-Phase 0 defines control requirements. No runtime controls or vulnerability reporting service have been deployed. Do not submit credentials, private locations or identifying data to public issues. Report suspected exposure privately to the project owner using a trusted channel, with minimal redacted evidence. Establish a private reporting contact before publication.
+Phase 1 implements local pilot controls described in the [identity ADR](docs/adr/004-pilot-identity.md). The requirements below include production work that remains open. No public service is deployed. Do not submit credentials, private locations or identifying data to public issues. Report suspected exposure privately to the project owner using a trusted channel, with minimal redacted evidence. Establish a private reporting contact before production.
 
 ## Trust boundaries and controls
 

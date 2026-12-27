@@ -1,6 +1,6 @@
 # PlantIQ working agreement
 
-Read [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md), [ROADMAP.md](ROADMAP.md) and the latest [phase handoff](docs/phases/phase-0.md) before work. These record the migration from the approved design on 2026-12-27. Check current files and user instructions for later decisions.
+Read [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md), [ROADMAP.md](ROADMAP.md) and the latest [phase handoff](docs/phases/phase-1.md) before work. Check current files and user instructions for later decisions.
 
 - Communicate with the owner in Indonesian. Write code, documentation and hackathon materials in English. Use centralized id-ID, en-US and zh-CN dictionaries and locale-aware formatting for UI, errors, AI output and reports. Never hardcode user-facing copy.
 - Work only in the explicitly approved phase. Phase 0 covers discovery validation and documentation only. Wait for explicit approval before each subsequent phase. At each exit record tests, evidence, limitations, decisions and next prerequisites in docs/phases/ and update the changelog.

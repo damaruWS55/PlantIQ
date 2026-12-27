@@ -12,6 +12,8 @@ Phase 0 is documentation only. Every subsequent phase needs explicit owner appro
 
 ## Phase 1 · Repository foundation, database, authentication and internationalization
 
+**Status** — [Local implementation and test evidence](docs/phases/phase-1.md). Live Nebius access remains pending. Phase 2 requires separate approval.
+
 **Depends on** — P0 handoff, owner approval and a viable supported toolchain. Choose an identity integration appropriate to the pilot.
 
 **Work** — Establish web and API packages, isolated locks, lint, types, CI and a real PostgreSQL/PostGIS test path. Introduce tenant membership, deny-by-default permissions, audit, secure session lifecycle, translation catalogs and a shared localized shell. Define provider configuration validation independently from the future agent graph.

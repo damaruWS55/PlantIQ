@@ -46,8 +46,10 @@ function loadIdentity() {
 type Challenge = { enabled: false } | { enabled: true; clientId: string; nonce: string };
 
 export default function GoogleSignIn({
+  dark,
   onCredential,
 }: {
+  dark: boolean;
   onCredential: (token: string) => Promise<void>;
 }) {
   const t = useTranslations();
@@ -100,7 +102,7 @@ export default function GoogleSignIn({
         },
       });
       id.renderButton(target, {
-        theme: "outline",
+        theme: dark ? "filled_black" : "outline",
         size: "large",
         type: "standard",
         text: "signin_with",
@@ -120,7 +122,7 @@ export default function GoogleSignIn({
       clearTimeout(timer);
       target.replaceChildren();
     };
-  }, [locale, version, onCredential]);
+  }, [locale, version, onCredential, dark]);
 
   return (
     <div className="google-choice">

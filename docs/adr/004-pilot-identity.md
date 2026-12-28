@@ -1,5 +1,7 @@
 # ADR 004 · Pilot authentication, scope and runtime
 
+**Recovery revision, 28 December 2026.** The owner approved email recovery for existing local passwords only. Keep invitations and Google subjects separate. Add one expiring challenge per account and a restricted database operation to rotate a local password and revoke sessions. Use optional Gmail SMTP with a server-side app password. The owner deferred sender configuration. Limit this integration to the pilot until delivery reliability, abuse monitoring and secret management are reviewed.
+
 27 December 2026 · Implemented for the local foundation
 
 **Context.** The owner approved Phase 1 and requested Google sign-in alongside local accounts. No Google Web client ID or live tenant records were supplied. Local Docker was unavailable. The pilot needs repeatable access control tests on PostgreSQL with PostGIS.

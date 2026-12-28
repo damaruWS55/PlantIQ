@@ -30,7 +30,7 @@ class Actor:
 
 def authenticate(db: Connection, email: str, password: str) -> UUID | None:
     row = db.execute(
-        text("SELECT * FROM accounts WHERE email=:email"), {"email": email}
+        text("SELECT * FROM accounts WHERE email=:email FOR SHARE"), {"email": email}
     ).one_or_none()
     try:
         passwords.verify(row.password_hash if row and row.password_hash else _dummy, password)
@@ -39,19 +39,19 @@ def authenticate(db: Connection, email: str, password: str) -> UUID | None:
     return row.id if row and row.active and row.password_hash else None
 
 
-def throttle(db: Connection, key: str, maximum: int) -> bool:
+def throttle(db: Connection, key: str, maximum: int, seconds: int = 60) -> bool:
     # Each source has one rolling fixed window, shared by all API workers.
     count = db.execute(
         text("""
         INSERT INTO rate_windows VALUES (:key, now(), 1)
         ON CONFLICT (bucket) DO UPDATE SET
-          hits = CASE WHEN rate_windows.starts_at <= now()-interval '1 minute'
+          hits = CASE WHEN rate_windows.starts_at <= now()-make_interval(secs => :seconds)
                       THEN 1 ELSE rate_windows.hits + 1 END,
-          starts_at = CASE WHEN rate_windows.starts_at <= now()-interval '1 minute'
+          starts_at = CASE WHEN rate_windows.starts_at <= now()-make_interval(secs => :seconds)
                            THEN now() ELSE rate_windows.starts_at END
         RETURNING hits
     """),
-        {"key": digest(key)},
+        {"key": digest(key), "seconds": seconds},
     ).scalar_one()
     return bool(count > maximum)
 

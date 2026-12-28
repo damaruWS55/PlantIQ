@@ -1,5 +1,7 @@
 # Implementation roadmap
 
+**Roadmap revision, 28 December 2026.** Phases 0 and 1 retain their original scope. Phase 2 is reserved for UI/UX and frontend work. The former phases 2 through 11 move to phases 3 through 12. The owner deferred Phase 2 implementation.
+
 Phase 0 is documentation only. Every subsequent phase needs explicit owner approval before work starts. The numbers below are proposed acceptance targets, never measured results. Preserve evidence by revision in docs/phases/ with environment, commands, counts, failures, limitations and outstanding approvals. Repeat affected regression tests after changes. A blocked live check stays open.
 
 ## Phase 0 · Requirements, research and architecture validation
@@ -8,7 +10,7 @@ Phase 0 is documentation only. Every subsequent phase needs explicit owner appro
 
 **Work** — Inspect environment, validate stack and ownership, assess data and competition constraints, design evaluation, estimate costs and record decisions.
 
-**Exit** — Six requested root documents and all six documentation areas present. Trace 15 modules, 11 agents, three locales, eight external source families and 12 phases. Check links, table structure, estimate arithmetic and status wording. Record external evidence and gaps in the [handoff](docs/phases/phase-0.md).
+**Exit** — Six requested root documents and all six documentation areas present. Trace 15 modules, 11 agents, three locales, eight external source families and the 12 phases in the original discovery plan. The revised plan has 13 phases. Check links, table structure, estimate arithmetic and status wording. Record external evidence and gaps in the [handoff](docs/phases/phase-0.md).
 
 ## Phase 1 · Repository foundation, database, authentication and internationalization
 
@@ -25,9 +27,25 @@ Phase 0 is documentation only. Every subsequent phase needs explicit owner appro
 - Zero missing or extra translation keys across all three locales. Switch language without losing route or authorized scope. Validate number, currency, date and localized error fixtures.
 - Reject every forbidden hackathon endpoint and fallback in transport tests. Attempt the first approved live request when access exists. Record live success or an explicit blocked status and owner for follow-up.
 
-## Phase 2 · Data engineering and automated ingestion
+## Phase 2 · UI/UX and frontend only
 
-**Depends on** — P1 scope enforcement, rights ledger, sample area, units and a permitted source. Define the crop, production target and horizon before building crop-specific features.
+**Status** — Planned. Wait for separate owner approval before implementation.
+
+**Depends on** — The P1 session, tenant selector, role permissions, locale catalogs and theme settings. Use the [module catalog](docs/architecture/system.md) to map user tasks to screens.
+
+**Work** — Design navigation and responsive layouts for the workspace. Prototype a localized journey from an overview to a plantation block, an alert and a read-only review. Reuse P1 endpoints for existing functions. Use clearly labelled synthetic fixtures in the frontend for unavailable data, including empty, loading, error and restricted states. Document the expected fields and interactions for later integrations.
+
+**Boundary** — Keep the API, database, ingestion, models and external integrations unchanged. No operational writes, approvals or dispatches. A prototype cannot satisfy a later integration or field-validation gate.
+
+**Exit**
+
+- Demonstrate the overview, drill-down and return journey with keyboard and pointer. Check visible focus, readable contrast and no page-level horizontal overflow at 320, 768 and 1440 px in both themes and all three locales.
+- Exercise the three P1 roles across the two demo organizations. Verify that organization changes clear prior selections and that restricted controls remain unavailable. Preserve the existing sign-in, recovery and sign-out tests.
+- Pass frontend lint, type checking, production build and browser tests. Record screenshots, unresolved design issues, fixture labels and the screen-to-data mapping in the phase handoff.
+
+## Phase 3 · Data engineering and automated ingestion
+
+**Depends on** — P1 scope enforcement, P2 screen-to-data mapping, rights ledger, sample area, units and a permitted source. Define the crop, production target and horizon before building crop-specific features.
 
 **Work** — Build scheduled Prefect ingestion for one public feed and a seeded synthetic ledger. Establish Bronze/Silver/Gold, lineage, schema compatibility, quarantine, incremental updates, backfill and a published warehouse snapshot.
 
@@ -37,9 +55,9 @@ Phase 0 is documentation only. Every subsequent phase needs explicit owner appro
 - Reject seeded bad units, missing rights, malformed schema and duplicate IDs with counted reasons. Reconcile accepted plus quarantined records to input.
 - Trace every published sample to its source, rights, revision, acquisition, availability time and origin label. Simulate partial failure and prove the previous snapshot remains usable.
 
-## Phase 3 · Geospatial intelligence and plantation management
+## Phase 4 · Geospatial intelligence and plantation management
 
-**Depends on** — Versioned geometry policy, P2 snapshots, authorized scenes and cloud-quality thresholds.
+**Depends on** — Versioned geometry policy, P3 snapshots, authorized scenes and cloud-quality thresholds.
 
 **Work** — Add estate and block revisions, STAC discovery, COG processing, vector tiles, exact spatial filters and map/table synchronization. Add weather, land-use and vegetation layers. Recheck Nebius structured output with a public or synthetic evidence packet.
 
@@ -49,9 +67,9 @@ Phase 0 is documentation only. Every subsequent phase needs explicit owner appro
 - Exercise zero denominator, cloud, nodata and insufficient coverage. No invalid values presented as healthy observations. Map and table return identical selected block IDs. No tenant leakage through cached tiles or object links.
 - Record the live structured schema check, model ID and usage if authorized. Escalate unresolved access before relying on a hosted demonstration.
 
-## Phase 4 · Operational analytics and production forecasting
+## Phase 5 · Operational analytics and production forecasting
 
-**Depends on** — P3 aligned features, explicit prediction cutoff, outcome definition and independent ground truth for any field claim.
+**Depends on** — P4 aligned features, explicit prediction cutoff, outcome definition and independent ground truth for any field claim.
 
 **Work** — Build field observation review, agronomy alerts, production distribution and spatial risk views. Register datasets, naive baseline, regression or forecasting challenger, intervals and model cards. Add classification, clustering and anomaly experiments where labels or a validation task justify them.
 
@@ -61,33 +79,33 @@ Phase 0 is documentation only. Every subsequent phase needs explicit owner appro
 - Reproduce the baseline and challenger on frozen splits and report sample counts, errors, intervals, regional breakdown and limitations under the [evaluation plan](docs/testing/strategy.md). Record a promotion or rejection decision.
 - With synthetic-only labels, demonstrate pipeline behavior and mark field evaluation blocked. Do not promote a model for real operations without the field gate.
 
-## Phase 5 · Supply chain, logistics and inventory
+## Phase 6 · Supply chain, logistics and inventory
 
-**Depends on** — P4 supply distributions, consistent physical units, demand and capacity definitions.
+**Depends on** — P5 supply distributions, consistent physical units, demand and capacity definitions.
 
 **Work** — Connect order requirements to lot movements, stock balances, route feasibility, vehicle limits and proposed dispatches. Keep approval-dependent writes disabled until reviewed.
 
 **Exit** — Test normal demand, shortage, blocked route, capacity breach and duplicate delivery. For each lot, opening stock plus receipts less dispatches and recorded losses equals closing stock. Zero negative stock or double booking across concurrent reservations. Replaying a movement causes zero additional movement.
 
-## Phase 6 · Financial intelligence and sustainability
+## Phase 7 · Financial intelligence and sustainability
 
-**Depends on** — P5 reconciled quantities, scoped price books, accounting convention and versioned environmental factors.
+**Depends on** — P6 reconciled quantities, scoped price books, accounting convention and versioned environmental factors.
 
 **Work** — Separate booked, forecast and simulated values. Calculate cost, revenue, margin, operational exposure and factor-based impact. Attach units, reference period and emissions boundary to each comparison.
 
 **Exit** — Reconcile at least three independently calculated cases to declared currency precision and environmental rounding. Detect transport double-counting, inconsistent currencies and missing factors. No missing factor becomes zero. Every displayed amount traces to quantity, price or factor revision and scenario state.
 
-## Phase 7 · Multi-agent AI and RAG
+## Phase 8 · Multi-agent AI and RAG
 
-**Depends on** — P1 provider controls, P2–6 authorized tools, permitted corpus and scoped checkpoint storage.
+**Depends on** — P1 provider controls, P3–7 authorized tools, permitted corpus and scoped checkpoint storage.
 
 **Work** — Implement the [11 roles](docs/architecture/contracts.md), hybrid retrieval, structured answers, supervisor branching, validation and review. Test real Nebius inference in the competition profile before marking it usable.
 
-Use an explicitly labelled contract fixture for Optimization Agent tests until P8 provides solver results. Repeat those tests with the solver in P8. Keep the optimizer unavailable to real decisions in the interim.
+Use an explicitly labelled contract fixture for Optimization Agent tests until P9 provides solver results. Repeat those tests with the solver in P9. Keep the optimizer unavailable to real decisions in the interim.
 
 **Exit** — Exercise every role and all locales. Pass the retrieval, groundedness, isolation and injection suite. Demonstrate one parallel join, a timeout, a malformed response, abstention, interrupted review and idempotent resume. Record successful direct Nebius runtime evidence with zero third-party inference calls. If access is blocked, the competition gate remains open.
 
-## Phase 8 · Multi-objective optimization and stochastic simulation
+## Phase 9 · Multi-objective optimization and stochastic simulation
 
 **Depends on** — Cost, production, capacity, environmental and risk definitions. Confirm hard constraints and decision ranges with the operator.
 
@@ -95,7 +113,7 @@ Use an explicitly labelled contract fixture for Optimization Agent tests until P
 
 **Exit** — Match a tiny enumerated reference frontier, reject an infeasible instance and independently validate every hard constraint. Compare at least three scenarios. Reproduce a seeded run within the declared tolerance, report uncertainty and convergence, and return an explicit incomplete status on solver timeout. No automatic dispatch.
 
-## Phase 9 · Enterprise integration and end-to-end workflows
+## Phase 10 · Enterprise integration and end-to-end workflows
 
 **Depends on** — Stable module contracts, scenario output, approval and audit controls.
 
@@ -103,7 +121,7 @@ Use an explicitly labelled contract fixture for Optimization Agent tests until P
 
 **Exit** — Trace all 15 module IDs on the accepted route. Run accept and reject paths for two tenants in three locales (12 journeys). Approval produces exactly one authorized effect. Rejection, expiry, changed inputs and duplicate resume produce zero extra effects. Reconcile executive view, report, audit and source snapshot.
 
-## Phase 10 · Nebius integration, scientific evaluation, security and QA
+## Phase 11 · Nebius integration, scientific evaluation, security and QA
 
 **Depends on** — Earlier direct-inference evidence, frozen release candidate, representative fixtures and declared hardware.
 
@@ -111,9 +129,9 @@ Use an explicitly labelled contract fixture for Optimization Agent tests until P
 
 **Exit** — Meet the [QA release criteria](docs/testing/strategy.md) or record a failed gate. Require zero unresolved critical/high security issues, zero isolation failures and a timed restore. Repeat key results from locked inputs and publish only claims supported by the evidence. Record the release revision, known limitations and all open field validations.
 
-## Phase 11 · Deployment, documentation, portfolio and submission
+## Phase 12 · Deployment, documentation, portfolio and submission
 
-**Depends on** — P10 release evidence, rights and budget clearance and explicit authorization for each external action.
+**Depends on** — P11 release evidence, rights and budget clearance and explicit authorization for each external action.
 
 **Work** — Prepare the operator guide, reproducibility package, English setup and test instructions, licensed public assets, demo, portfolio narrative, narration and submission packet. Deploy only after approval.
 
@@ -121,4 +139,4 @@ Use an explicitly labelled contract fixture for Optimization Agent tests until P
 
 ## Scheduling rule
 
-The competition has a fixed date. The phase plan has no measured velocity yet. Review progress after P1 and P3, prioritize the linked decision workflow within each approved phase and reassess by 15 February 2027. A narrower entry needs an explicit scope decision. Never compress evaluation claims to meet the deadline.
+The competition has a fixed date. The phase plan has no measured velocity yet. Review progress after P1, P2 and P4, prioritize the linked decision workflow within each approved phase and reassess by 15 February 2027. A narrower entry needs an explicit scope decision. Never compress evaluation claims to meet the deadline.

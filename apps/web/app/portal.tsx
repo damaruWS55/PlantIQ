@@ -9,7 +9,8 @@ import {
   ChevronDown,
   Eye,
   EyeOff,
-  Globe2,
+  ShieldCheck,
+  UserRound,
   KeyRound,
   LockKeyhole,
   LogOut,
@@ -17,8 +18,11 @@ import {
   MapPin,
   RefreshCw,
 } from "lucide-react";
-import { catalogs, localeOf, type Locale } from "./catalog";
+import { catalogs, type Locale } from "./catalog";
 import Landscape from "./landscape";
+import Recovery from "./recovery";
+import Preferences from "./preferences";
+import { api, message } from "./api";
 
 type Tab = "workspace" | "audit" | "members";
 type Tenant = { id: string; name: string; role: string; permissions: Tab[] };
@@ -27,26 +31,6 @@ type Region = { name: string; latitude: number; longitude: number };
 type Member = { email: string; role: string };
 type EventRow = { time: string; role: string; action: string; allowed: boolean };
 type Data = Region | Member[] | EventRow[];
-
-class ApiError extends Error {}
-function message(e: unknown) {
-  return e instanceof ApiError ? e.message : "offline";
-}
-
-async function api<T>(path: string, body?: object, csrf?: string): Promise<T> {
-  const response = await fetch("/api/" + path, {
-    cache: "no-store",
-    method: body ? "POST" : "GET",
-    headers: body
-      ? { "Content-Type": "application/json", "X-PlantIQ": "1", "X-CSRF-Token": csrf ?? "" }
-      : {},
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const data = await response.json();
-  if (!response.ok)
-    throw new ApiError(Object.hasOwn(catalogs["en-US"], data.code) ? data.code : "offline");
-  return data;
-}
 
 function Brand() {
   const t = useTranslations();
@@ -63,37 +47,21 @@ function Brand() {
   );
 }
 
-function Language({ locale, change }: { locale: Locale; change: (v: Locale) => void }) {
-  const t = useTranslations();
-  return (
-    <label className="lang flex items-center">
-      <Globe2 size={17} />
-      <select
-        aria-label={t("language")}
-        value={locale}
-        onChange={(e) => change(localeOf(e.target.value))}
-      >
-        {Object.keys(catalogs).map((lang) => (
-          <option key={lang} value={lang}>
-            {t(lang.slice(0, 2))}
-          </option>
-        ))}
-      </select>
-      <ChevronDown size={15} />
-    </label>
-  );
-}
-
 function Login({
+  dark,
   onLogin,
   problem,
   setProblem,
 }: {
+  dark: boolean;
   onLogin: (session: Session) => void;
   problem: string;
   setProblem: (p: string) => void;
 }) {
   const t = useTranslations();
+  const [recovery, setRecovery] = useState(false);
+  const [done, setDone] = useState(false);
+  const [email, setEmail] = useState("");
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const googleLogin = useCallback(
@@ -115,6 +83,7 @@ function Login({
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget));
     setShow(false);
+    setDone(false);
     setBusy(true);
     setProblem("");
     try {
@@ -138,62 +107,92 @@ function Login({
         </span>
       </section>
       <section className="login-panel">
-        <form onSubmit={submit}>
-          <h1>{t("signIn")}</h1>
-          <p>{t("intro")}</p>
-          <GoogleSignIn onCredential={googleLogin} />
-          <div className="divider">{t("localLogin")}</div>
-          <label htmlFor="email">{t("email")}</label>
-          <div className="field">
-            <Mail size={19} />
-            <input
-              id="email"
-              name="email"
-              type="email"
-              autoComplete="username"
-              required
-              maxLength={254}
-              placeholder={t("placeholder")}
-            />
-          </div>
-          <label htmlFor="password">{t("password")}</label>
-          <div className="field">
-            <LockKeyhole size={19} />
-            <input
-              id="password"
-              name="password"
-              type={show ? "text" : "password"}
-              autoComplete="current-password"
-              required
-              maxLength={256}
-              placeholder={t("enter")}
-            />
-            <button
-              type="button"
-              aria-label={t(show ? "hide" : "show")}
-              onClick={() => setShow(!show)}
-            >
-              {show ? <EyeOff size={19} /> : <Eye size={19} />}
+        {recovery ? (
+          <Recovery
+            initial={email}
+            back={(success) => {
+              setRecovery(false);
+              setDone(success);
+            }}
+          />
+        ) : (
+          <form onSubmit={submit}>
+            <h1>{t("signIn")}</h1>
+            <p>{t("intro")}</p>
+            <GoogleSignIn dark={dark} onCredential={googleLogin} />
+            <div className="divider">{t("localLogin")}</div>
+            {done && (
+              <p role="status" className="success">
+                {t("resetDone")}
+              </p>
+            )}
+            <label htmlFor="email">{t("email")}</label>
+            <div className="field">
+              <Mail size={19} />
+              <input
+                id="email"
+                name="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                type="email"
+                autoComplete="username"
+                required
+                maxLength={254}
+                placeholder={t("placeholder")}
+              />
+            </div>
+            <div className="password-line">
+              <label htmlFor="password">{t("password")}</label>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setProblem("");
+                  setShow(false);
+                  setRecovery(true);
+                }}
+              >
+                {t("forgot")}
+              </button>
+            </div>
+            <div className="field">
+              <LockKeyhole size={19} />
+              <input
+                id="password"
+                name="password"
+                type={show ? "text" : "password"}
+                autoComplete="current-password"
+                required
+                maxLength={256}
+                placeholder={t("enter")}
+              />
+              <button
+                type="button"
+                aria-label={t(show ? "hide" : "show")}
+                onClick={() => setShow(!show)}
+              >
+                {show ? <EyeOff size={19} /> : <Eye size={19} />}
+              </button>
+            </div>
+            {problem && (
+              <p className="error" role="alert">
+                {t(problem)}
+              </p>
+            )}
+            <button className="submit" disabled={busy}>
+              {t(busy ? "loading" : "login")}
+              <ArrowRight size={19} />
             </button>
-          </div>
-          {problem && (
-            <p className="error" role="alert">
-              {t(problem)}
-            </p>
-          )}
-          <button className="submit" disabled={busy}>
-            {t(busy ? "loading" : "login")}
-            <ArrowRight size={19} />
-          </button>
-          <details>
-            <summary>
-              <KeyRound size={16} />
-              {t("help")}
-              <ChevronDown size={15} />
-            </summary>
-            <p>{t("contact")}</p>
-          </details>
-        </form>
+            <details>
+              <summary>
+                <KeyRound size={16} />
+                {t("help")}
+                <ChevronDown size={15} />
+              </summary>
+              <p>{t("contact")}</p>
+            </details>
+          </form>
+        )}
       </section>
     </main>
   );
@@ -230,12 +229,15 @@ function Content({ tenant, tab, expired }: { tenant: Tenant; tab: Tab; expired: 
   if (!Array.isArray(data))
     return (
       <div className="overview">
-        <article>
-          <h2>{t("location")}</h2>
-          <h3>
-            <MapPin />
-            {data.name}
-          </h3>
+        <article className="pilot">
+          <div className="vista" aria-hidden="true">
+            <Landscape />
+          </div>
+          <h2>
+            <MapPin size={18} />
+            {t("location")}
+          </h2>
+          <h3>{data.name}</h3>
           <p>{t("regionNote")}</p>
           <dl>
             {(["latitude", "longitude"] as const).map((key) => (
@@ -247,7 +249,10 @@ function Content({ tenant, tab, expired }: { tenant: Tenant; tab: Tab; expired: 
           </dl>
         </article>
         <article>
-          <h2>{t("access")}</h2>
+          <h2>
+            <ShieldCheck size={18} />
+            {t("access")}
+          </h2>
           <h3>{t(tenant.role)}</h3>
           <ul>
             {tenant.permissions.map((permission) => (
@@ -338,11 +343,11 @@ function Shell({
     <main className="shell">
       <header>
         <Brand />
+        <span className="demo">{t("demo")}</span>
       </header>
       <section className="workspace">
         <div className="identity flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p>{t("demo")}</p>
             <h1>{t(tab)}</h1>
           </div>
           {active && (
@@ -386,7 +391,10 @@ function Shell({
           </>
         )}
         <footer className="flex flex-wrap justify-between gap-4">
-          <span>{account.email}</span>
+          <span>
+            <UserRound size={16} />
+            {account.email}
+          </span>
           <button onClick={signOut}>
             <LogOut size={16} />
             {t("logout")}
@@ -397,7 +405,7 @@ function Shell({
   );
 }
 
-function Screen() {
+function Screen({ dark }: { dark: boolean }) {
   const t = useTranslations();
   const [account, setAccount] = useState<Session | null>();
   const [problem, setProblem] = useState("");
@@ -436,7 +444,8 @@ function Screen() {
         {t("loading")}
       </main>
     );
-  if (!account) return <Login problem={problem} setProblem={setProblem} onLogin={setAccount} />;
+  if (!account)
+    return <Login dark={dark} problem={problem} setProblem={setProblem} onLogin={setAccount} />;
   return (
     <>
       {problem && (
@@ -449,7 +458,20 @@ function Screen() {
   );
 }
 
-export default function Portal({ initial }: { initial: Locale }) {
+export default function Portal({
+  initial,
+  initialDark,
+}: {
+  initial: Locale;
+  initialDark: boolean;
+}) {
+  const [dark, setDark] = useState(initialDark);
+  function toggle() {
+    const theme = dark ? "light" : "dark";
+    document.documentElement.dataset.theme = theme;
+    document.cookie = "theme=" + theme + "; Path=/; Max-Age=31536000; SameSite=Lax";
+    setDark(!dark);
+  }
   const [locale, setLocale] = useState(initial);
   function switchLocale(value: Locale) {
     document.documentElement.lang = value;
@@ -458,8 +480,8 @@ export default function Portal({ initial }: { initial: Locale }) {
   }
   return (
     <NextIntlClientProvider locale={locale} messages={catalogs[locale]} timeZone="Asia/Jakarta">
-      <Language locale={locale} change={switchLocale} />
-      <Screen />
+      <Preferences locale={locale} change={switchLocale} dark={dark} toggle={toggle} />
+      <Screen dark={dark} />
     </NextIntlClientProvider>
   );
 }

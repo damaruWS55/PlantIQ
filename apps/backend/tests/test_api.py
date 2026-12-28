@@ -1,5 +1,7 @@
 import os
+import re
 import secrets
+from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
@@ -10,7 +12,8 @@ from pydantic import SecretStr
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import ProgrammingError
 
-from plantiq import google_login
+from plantiq import google_login, recovery
+from plantiq.access import passwords
 from plantiq.api import create_app
 from plantiq.config import Settings
 from plantiq.demo import seed
@@ -47,7 +50,9 @@ def databases():
         # Revision 0001 cannot represent Google-only identities. Clear the isolated
         # synthetic fixtures before exercising its protective downgrade.
         with admin.begin() as db:
-            db.execute(text("TRUNCATE audit_events, sessions, memberships, accounts"))
+            db.execute(
+                text("TRUNCATE audit_events, sessions, memberships, password_resets, accounts")
+            )
         command.downgrade(config, "base")
         admin.dispose()
 
@@ -56,8 +61,13 @@ def databases():
 def client(databases):
     admin, runtime, _ = databases
     with admin.begin() as db:
-        db.execute(text("TRUNCATE rate_windows, sessions, audit_events"))
-    cfg = Settings(database_url=SecretStr(os.environ["PLANTIQ_DATABASE_URL"]), origin=URL)
+        db.execute(text("TRUNCATE rate_windows, sessions, audit_events, password_resets"))
+    cfg = Settings(
+        database_url=SecretStr(os.environ["PLANTIQ_DATABASE_URL"]),
+        origin=URL,
+        gmail_sender=None,
+        gmail_app_password=None,
+    )
     with TestClient(create_app(cfg, runtime)) as c:
         yield c
 
@@ -188,6 +198,143 @@ def test_https_requires_secure_cookie(databases):
         assert result.headers["set-cookie"].startswith("__Host-plantiq=")
         assert "secure" in result.headers["set-cookie"].lower()
         assert "domain=" not in result.headers["set-cookie"].lower()
+
+
+REQUEST = "/api/password/request"
+RESET = "/api/password/reset"
+MAIL = {"email": "local@example.org", "locale": "id-ID"}
+
+
+def test_mail_disabled(client):
+    result = client.post(REQUEST, json=MAIL, headers=HEADERS)
+    assert result.status_code == 503 and result.json()["code"] == "mailDisabled"
+
+
+@pytest.fixture
+def mailbox(databases, monkeypatch):
+    admin, runtime, _ = databases
+    with admin.begin() as db:
+        db.execute(text("TRUNCATE rate_windows, sessions, audit_events, password_resets"))
+        db.execute(
+            text("""
+            INSERT INTO accounts(email,password_hash,google_subject,active)
+            VALUES ('local@example.org',:hash,NULL,true),
+                   ('off@example.org',:hash,NULL,false),
+                   ('invited@example.org',NULL,NULL,true),
+                   ('google@example.org',NULL,'mock-sub',true)
+        """),
+            {"hash": passwords.hash(PASSWORD)},
+        )
+    smtp = MagicMock()
+    monkeypatch.setattr(recovery.smtplib, "SMTP_SSL", smtp)
+    cfg = Settings(
+        database_url=SecretStr("unused"),
+        origin=URL,
+        gmail_sender="mock@example.org",
+        gmail_app_password=SecretStr("fake"),
+    )
+    with TestClient(create_app(cfg, runtime), headers=HEADERS) as c:
+        yield c, smtp, smtp.return_value.__enter__.return_value
+    with admin.begin() as db:
+        db.execute(text("TRUNCATE sessions, audit_events, password_resets"))
+        db.execute(text("DELETE FROM accounts WHERE email LIKE '%@example.org'"))
+
+
+def get_code(c, inbox, locale="id-ID"):
+    res = c.post(REQUEST, json={**MAIL, "locale": locale})
+    assert res.status_code == 202 and res.json() == {"ok": True}
+    msg = inbox.send_message.call_args.args[0]
+    assert msg["To"] == MAIL["email"]
+    return re.search(r"[0-9]{8}", msg.get_content()).group()
+
+
+def test_local_reset(mailbox, databases):
+    c, smtp, inbox = mailbox
+    local = {"email": MAIL["email"], "password": PASSWORD}
+    assert c.post("/api/login", json=local).status_code == 200
+    old = c.cookies["plantiq_local"]
+    assert c.post("/api/login", json=local).status_code == 200
+    assert c.post(REQUEST, json=MAIL, headers={"origin": "https://other.test"}).status_code == 403
+    code = get_code(c, inbox)
+    assert smtp.call_args.args == ("smtp.gmail.com", 465)
+    assert smtp.call_args.kwargs["context"].check_hostname
+    assert c.post(REQUEST, json=MAIL).status_code == 429
+    new = {**local, "password": secrets.token_urlsafe(24)}
+    body = {**new, "code": code}
+    with databases[0].begin() as db:
+        assert (
+            db.execute(text("SELECT code_hash FROM password_resets"))
+            .scalar_one()
+            .startswith("$argon2id$")
+        )
+    assert c.post(RESET, json=body, headers={"X-PlantIQ": "0"}).status_code == 403
+    assert c.post(RESET, json={**body, "password": "short"}).status_code == 422
+    assert c.post(RESET, json=body).status_code == 200
+    assert c.get("/api/session").status_code == 401
+    c.cookies.clear()
+    c.cookies.set("plantiq_local", old)
+    assert c.get("/api/session").status_code == 401
+    assert c.post(RESET, json=body).status_code == 400
+    assert c.post("/api/login", json=local).status_code == 401
+    assert c.post("/api/login", json=new).status_code == 200
+
+
+def test_recovery_hourly_limit(mailbox, databases):
+    c, smtp, _ = mailbox
+    address = {**MAIL, "email": "unknown@example.org"}
+    for _ in range(5):
+        assert c.post(REQUEST, json=address).status_code == 202
+        with databases[0].begin() as db:
+            db.execute(text("UPDATE rate_windows SET starts_at=starts_at-interval '61 seconds'"))
+    result = c.post(REQUEST, json=address)
+    assert result.status_code == 429 and result.json()["code"] == "mailLimited"
+    smtp.assert_not_called()
+
+
+def test_private_request(mailbox):
+    c, smtp, _ = mailbox
+    for email in [
+        "invited@example.org",
+        "google@example.org",
+        "off@example.org",
+        "unknown@example.org",
+        "admin@example.test",
+    ]:
+        result = c.post(REQUEST, json={**MAIL, "email": email})
+        assert result.status_code == 202 and result.json() == {"ok": True}
+        assert (
+            c.post(
+                RESET, json={"email": email, "password": PASSWORD, "code": "00000000"}
+            ).status_code
+            == 400
+        )
+    smtp.assert_not_called()
+
+
+@pytest.mark.parametrize("scenario", ["expiry", "attempts", "resend", "disable", "smtp"])
+def test_reset_rejection(mailbox, databases, scenario, monkeypatch):
+    c, _, inbox = mailbox
+    codes = iter([1234567, 2345678])
+    monkeypatch.setattr(recovery.secrets, "randbelow", lambda _: next(codes))
+    if scenario == "smtp":
+        inbox.send_message.side_effect = OSError("unavailable")
+    code = get_code(c, inbox, "zh-CN")
+    assert code == "01234567"
+    body = {"email": MAIL["email"], "password": PASSWORD, "code": code}
+    with databases[0].begin() as db:
+        if scenario == "expiry":
+            db.execute(text("UPDATE password_resets SET expires_at=now()"))
+        if scenario == "disable":
+            db.execute(text("UPDATE accounts SET active=false WHERE email='local@example.org'"))
+        if scenario == "resend":
+            db.execute(text("TRUNCATE rate_windows"))
+    if scenario == "resend":
+        assert get_code(c, inbox, "en-US") == "02345678"
+    if scenario == "attempts":
+        wrong = "00000000" if code != "00000000" else "11111111"
+        for _ in range(5):
+            assert c.post(RESET, json={**body, "code": wrong}).status_code == 400
+    assert c.post(RESET, json=body).json() == {"code": "codeInvalid"}
 
 
 def test_google_not_configured(client):

@@ -1,5 +1,7 @@
 # Security and governance
 
+The [pilot recovery flow](docs/phases/password-recovery.md) only rotates existing local passwords. Keep the dedicated Gmail app password in the API environment. Never log the sender credential, email body, code or password. Revoke the app password on suspected exposure. Live delivery and production reliability remain unverified.
+
 Phase 1 implements local pilot controls described in the [identity ADR](docs/adr/004-pilot-identity.md). The requirements below include production work that remains open. No public service is deployed. Do not submit credentials, private locations or identifying data to public issues. Report suspected exposure privately to the project owner using a trusted channel, with minimal redacted evidence. Establish a private reporting contact before production.
 
 ## Trust boundaries and controls

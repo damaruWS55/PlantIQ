@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     database_url: SecretStr
     google_client_id: str | None = None
     google_client_file: Path | None = None
+    gmail_sender: str | None = None
+    gmail_app_password: SecretStr | None = None
     origin: str = "http://127.0.0.1:3100"
     profile: Literal["standard", "hackathon"] = "standard"
     inference_url: str = TOKEN_FACTORY

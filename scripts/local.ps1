@@ -1,5 +1,5 @@
 # Convenience launcher for the existing portable Windows installation.
-param([ValidateSet("database","api","web","test","browser","build","google","stop-database")]
+param([ValidateSet("database","api","api-mail","web","test","browser","build","google","stop-database")]
       [string]$Task = "database")
 
 $ErrorActionPreference = "Stop"
@@ -21,7 +21,7 @@ if ($Task -eq "stop-database") {
     pg_ctl stop -D "$local\pgdata" -m fast -w
     exit $LASTEXITCODE
 }
-if ($Task -in "database","api","test","google") {
+if ($Task -in "database","api","api-mail","test","google") {
     pg_ctl status -D "$local\pgdata" *> $null
     if ($LASTEXITCODE -ne 0) {
         pg_ctl start -D "$local\pgdata" -l "$local\postgres.log" -w
@@ -44,6 +44,13 @@ if ($Task -in "database","api","test","google") {
         }
     } else {
         Remove-Item Env:MIGRATION_URL -ErrorAction SilentlyContinue
+        if ($Task -eq "api-mail") {
+            $env:PLANTIQ_GMAIL_SENDER = (Read-Host "Gmail sender address").Trim()
+            $env:PLANTIQ_GMAIL_APP_PASSWORD = (Read-Host "Gmail app password" -MaskInput) -replace "\s", ""
+            if (!$env:PLANTIQ_GMAIL_SENDER -or !$env:PLANTIQ_GMAIL_APP_PASSWORD) {
+                throw "A sender and an app password are required"
+            }
+        }
         uv run --frozen uvicorn plantiq.api:create_app --factory --host 127.0.0.1 --port 8100 --no-proxy-headers
     }
 } else {

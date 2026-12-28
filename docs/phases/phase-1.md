@@ -8,10 +8,25 @@
 - FastAPI, SQLAlchemy 2, psycopg and Alembic on isolated Python 3.12.14. The existing system installations were left in place. Portable PostgreSQL 17.12 and PostGIS 3.7 run on loopback port 55432. The local demo and automated tests use separate databases.
 - [Pilot identity and access matrix](../adr/004-pilot-identity.md) with three roles across Lampung and Bengkulu. The demo admin has different permissions in each organization. Its coordinates are illustrative city reference points. There are no operational measurements.
 - Argon2id password checks, opaque 30-minute server-side sessions, token rotation, exact-origin and custom-header login checks, session-bound CSRF on logout, session revocation, per-minute request counters and validation errors without submitted values. Browser cookies are HttpOnly and SameSite Strict. HTTPS enables Secure and the __Host- prefix. Plain HTTP is restricted by configuration to loopback origins.
-- Tenant views, role-dependent member and audit tabs, signed-in workspace details and localized errors. Application writes are limited to access/session state, counters and audit events. No self-service enrollment or role editor.
+- Tenant views, role-dependent member and audit tabs, signed-in workspace details and localized errors. Application writes are limited to access and session state, local password recovery, counters and audit events. No self-service enrollment or role editor.
 - [Local launch and clean setup](../../README.md), [CI workflow](../../.github/workflows/ci.yml) and [commit walkthrough](commit-guide.md).
 
 ## Checks on this workstation
+
+### 28 December 2026 · Header alignment and roadmap follow-up
+
+The shared theme and language controls use a fixed code column, centered capital letters and a divider. With Node 24.24.0 and Playwright 1.66.1 on Chrome 159, all seven browser tests passed. The alignment test compared the centers of the theme icon, flag, country code and chevron for both themes and all three locales at 320 and 1440 px. Horizontal positions remained stable and vertical centers agreed within 0.05 px. Web lint, type checking and the production build passed. The backend was unchanged in this follow-up.
+
+The owner deferred Phase 2. The [roadmap](../../ROADMAP.md) now places UI/UX and frontend work before data engineering. The original Phase 0 evidence describes the earlier 12-phase plan.
+
+### 28 December 2026 · Workspace and local recovery
+
+- The owner chose to keep Google identities separate and defer sender setup. Migration 0003 was applied in place to the local demo and verified at head. [Sender configuration and live acceptance steps](password-recovery.md) require a dedicated app password and a previously provisioned local account with a real mailbox. No new accounts were provisioned in the demo.
+- Python 3.12.14, pytest 9.2.0 and PostgreSQL 17.12. The local test launcher passed 32 tests, including migration round trips, expiry, replay, replacement, attempt and resend limits, ineligible accounts, session revocation and delivery failure. Ruff and strict mypy passed. One Starlette TestClient transport deprecation warning remains. SMTP was mocked. With the sender absent, a real browser request through the local proxy returned the translated 503 state. No email was sent.
+- Node 24.24.0, Next.js 16.5.3, Playwright 1.66.1 and Chrome 159.0.8154.113. ESLint, typecheck, production build and all six browser tests passed. Recovery success and Google credential exchange used fixtures. No live Google identity exchange was attempted. The workspace and header share centered gutters at 1440, 1600 and 1920 px. At 1600 px the workspace measured 1472 px. The analyst view at 320 px had a 280 px content area without horizontal page overflow. The dark default and theme and locale cookies were checked across reloads.
+- Hallmark 2.0.0 Sloplint with render and preservation checks on the local login page went from 27 failures and 30 reflex findings to zero failures, zero open reflex findings and zero warnings. One documented exemption retains the original plantation illustration. Authenticated views were inspected separately using synthetic demo credentials. Local captures are ignored by Git.
+
+### Earlier checks
 
 **Google and layout revision, 27 December 2026** — 23 backend tests and four Playwright tests passed after migration 0002, replacing the earlier counts below. The first teardown correctly refused to downgrade with a Google-only fixture present. The test suite now clears its disposable identities before downgrade. The local demo was upgraded in place. Verified invitation enforcement, subject binding, nonce expiry and replay denial, Google-only password rejection, disabled accounts and fallback to local login. The Google verifier and browser SDK were simulated. A live Google sign-in still requires a [Web client and local invitation](google-sign-in.md). The rebuilt web app passed desktop centering and illustration coverage checks at 1897 × 943, 1440 × 900, 1366 × 768 and 1024 × 768. The login caption now names only Indonesia. Tenant names remain unchanged.
 
@@ -32,4 +47,4 @@
 2. The local proxy connects from a shared loopback address. Review trusted proxy identity before deployment. Refresh rechecks access and a denied request clears the workspace. No privileged business action is implemented. The test suite exercises local paths, not production load or a full security audit.
 3. ESLint 9.39.5 emits an end-of-support warning. The installed React, JSX accessibility and import plugins declare ESLint compatibility only through 9. Revisit them together. Review the Starlette test transport deprecation before upgrading.
 4. The entrant owns the live Nebius authorization, selected model and usage budget. Engineering must capture a sanitized direct response ID and model/usage evidence after approval. No runtime competition compliance claim yet. See [the matrix](../hackathon/compliance.md).
-5. Review the patch before committing. Request explicit approval before Phase 2. The next data work needs permitted source samples, an agreed target and provenance policy.
+5. Review the patch before committing. Wait for explicit approval before Phase 2. Use existing Phase 1 services and labelled frontend fixtures for the planned UI/UX work. Phase 3 data work needs permitted source samples, an agreed target and provenance policy.

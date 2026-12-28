@@ -3,13 +3,13 @@ from contextlib import asynccontextmanager
 from secrets import compare_digest, token_urlsafe
 from uuid import UUID
 
-from fastapi import APIRouter, FastAPI, Request
+from fastapi import APIRouter, BackgroundTasks, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from sqlalchemy import Connection, Engine, create_engine, text
 
-from plantiq import google_login
+from plantiq import google_login, recovery
 from plantiq.access import PERMISSIONS, audit, authenticate, digest, identify, scope, throttle
 from plantiq.config import Settings
 
@@ -121,6 +121,42 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
             if not actor_id:
                 return error("credentials", 401)
             return issue_session(db, request, actor_id)
+
+    @routes.post("/password/request")
+    def request_code(
+        request: Request, body: recovery.RequestCode, tasks: BackgroundTasks
+    ) -> JSONResponse:
+        if not valid_origin(request):
+            return error("csrf", 403)
+        if not recovery.enabled(cfg):
+            return error("mailDisabled", 503)
+        ip = request.client.host if request.client else "unknown"
+        email = body.email.lower()
+        with pool.begin() as db:
+            if throttle(db, "mail-ip:" + ip, 10) or throttle(db, "mail:" + email, 1):
+                return error("limited", 429)
+            if throttle(db, "mail-hour:" + email, 5, 3600):
+                return reply({"code": "mailLimited"}, 429)
+        tasks.add_task(recovery.send_code, pool, cfg, body)
+        return reply({"ok": True}, 202)
+
+    @routes.post("/password/reset")
+    def reset_password(request: Request, body: recovery.Reset) -> JSONResponse:
+        if not valid_origin(request):
+            return error("csrf", 403)
+        if not recovery.enabled(cfg):
+            return error("mailDisabled", 503)
+        if not body.password.get_secret_value().strip():
+            return error("passwordLength", 422)
+        ip = request.client.host if request.client else "unknown"
+        with pool.begin() as db:
+            if throttle(db, "reset-ip:" + ip, 30) or throttle(
+                db, "reset:" + body.email.lower(), 10
+            ):
+                return error("limited", 429)
+            ok = recovery.redeem(db, body)
+            audit(db, "passwordReset", ok)
+            return reply({"ok": True}) if ok else error("codeInvalid", 400)
 
     def client_id() -> str | None:
         value = cfg.google_client_id

@@ -5,6 +5,7 @@ import Portal from "./portal";
 export const metadata = { title: catalogs["id-ID"].brand };
 
 export default async function Page() {
-  const locale = localeOf((await cookies()).get("locale")?.value);
-  return <Portal initial={locale} />;
+  const jar = await cookies();
+  const locale = localeOf(jar.get("locale")?.value);
+  return <Portal initial={locale} initialDark={jar.get("theme")?.value !== "light"} />;
 }

@@ -114,7 +114,19 @@ test("localized login, tenant permissions, audit, refresh and sign out", async (
   await expect(page.locator("article").first()).toContainText("Lampung");
   await capture("workspace-mobile");
   await page.setViewportSize({ width: 1440, height: 900 });
+  for (const width of [1440, 1600, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const area = await page.locator(".workspace").boundingBox();
+    const brand = await page.locator(".brand").boundingBox();
+    expect(area!.width).toBeGreaterThanOrEqual(width * 0.9 - 1);
+    expect(area!.x).toBeCloseTo(brand!.x, 0);
+    expect(area!.x * 2 + area!.width).toBeCloseTo(width, 0);
+  }
+  await page.setViewportSize({ width: 1600, height: 900 });
   await capture("workspace");
+  await page.getByRole("button", { name: id.light }).click();
+  await capture("workspace-light");
+  await page.getByRole("button", { name: id.dark }).click();
   await page.getByRole("button", { name: id.members }).click();
   await expect(page.locator("table")).toContainText("audit@example.test");
   await page.locator(".lang select").selectOption("en-US");
@@ -133,6 +145,7 @@ test("localized login, tenant permissions, audit, refresh and sign out", async (
   ] as const) {
     await page.locator(".lang select").selectOption(locale);
     await expect(page.locator("html")).toHaveAttribute("lang", locale);
+    await expect(page.locator(".lang span")).toHaveText(locale.slice(-2));
     await expect(page.getByRole("heading", { name: catalog.workspace })).toBeVisible();
     await expect(page.locator("article").first()).toContainText("Bengkulu");
     const values = page.locator("details dd");
@@ -154,4 +167,103 @@ test("localized login, tenant permissions, audit, refresh and sign out", async (
   await page.reload();
   await expect(page.getByRole("heading", { name: en.signIn })).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("theme, flag, country code and chevron share a stable center line", async ({ page }) => {
+  await page.route("**/api/google/challenge", (route) =>
+    route.fulfill({ json: { enabled: false } }),
+  );
+  await page.goto("/");
+  await expect(page.locator("#email")).toBeVisible();
+  const controls = page.locator(".preferences");
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    let initial: number[] | undefined;
+    for (const locale of ["id-ID", "en-US", "zh-CN"]) {
+      await controls.locator("select").selectOption(locale);
+      for (const theme of ["dark", "light"]) {
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        const centers = await controls
+          .locator("button svg, .flag, .lang span, .lang svg:last-child")
+          .evaluateAll((nodes) =>
+            nodes.map((node) => {
+              const box = node.getBoundingClientRect();
+              return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+            }),
+          );
+        expect(centers).toHaveLength(4);
+        const xs = centers.map((center) => center.x);
+        initial ??= xs;
+        expect(xs).toEqual(initial);
+        for (const center of centers) expect(center.y).toBeCloseTo(centers[0].y, 1);
+        await controls.locator("button").click();
+      }
+    }
+  }
+});
+
+test("theme and flag persist on compact screens", async ({ page }) => {
+  await page.route("**/api/google/challenge", (route) =>
+    route.fulfill({ json: { enabled: false } }),
+  );
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator(".lang span")).toHaveText("ID");
+  await expect(page.locator(".flag")).toBeVisible();
+  await page.getByRole("button", { name: id.light }).click();
+  await page.locator(".lang select").selectOption("zh-CN");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(page.locator(".lang span")).toHaveText("CN");
+  await expect(page.getByRole("button", { name: zh.dark })).toBeVisible();
+  expect(await page.locator("form").evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(280);
+});
+
+test("local password recovery handles sender status, retry, errors and success", async ({
+  page,
+}) => {
+  await page.route("**/api/google/challenge", (route) =>
+    route.fulfill({ json: { enabled: false } }),
+  );
+  const address = "local@example.org";
+  let requests = 0;
+  await page.route("**/api/password/request", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ email: address, locale: "id-ID" });
+    return route.fulfill(
+      ++requests === 1
+        ? { status: 503, json: { code: "mailDisabled" } }
+        : { status: 202, json: { ok: true } },
+    );
+  });
+  await page.route("**/api/password/reset", (route) => {
+    const { code, email } = route.request().postDataJSON();
+    expect(email).toBe(address);
+    return route.fulfill(
+      code === "01234567" ? { json: { ok: true } } : { status: 400, json: { code: "codeInvalid" } },
+    );
+  });
+  await page.goto("/");
+  await page.getByLabel(id.email).fill(address);
+  const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  await click(id.forgot);
+  await click(id.sendCode);
+  const alert = page.locator("form").getByRole("alert");
+  await expect(alert).toHaveText(id.mailDisabled);
+  await click(id.sendCode);
+  await click(id.resend);
+  await expect(page.getByLabel(id.otp, { exact: true })).toBeEditable();
+  await page.locator("#code").fill("11111111");
+  await page.locator("#password").fill("synthetic-only-1");
+  await page.locator("#confirm").fill("synthetic-only-2");
+  await click(id.savePassword);
+  await expect(alert).toHaveText(id.passwordMismatch);
+  await page.locator("#confirm").fill("synthetic-only-1");
+  await click(id.savePassword);
+  await expect(alert).toHaveText(id.codeInvalid);
+  await page.locator("#code").fill("01234567");
+  await click(id.savePassword);
+  await expect(page.getByText(id.resetDone)).toBeVisible();
+  await expect(page.locator("#password")).toHaveValue("");
+  expect(requests).toBe(3);
 });

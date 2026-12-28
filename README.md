@@ -4,6 +4,8 @@ Integrated Plantation Industrial Intelligence Platform for Indonesia
 
 **Phase 1 · 27 December 2026** — Local foundation with authentication, organization switching, an access log, a member directory and three locales. The two workspaces are synthetic. There is no public deployment, operational dataset or evaluated model.
 
+The [revised roadmap](ROADMAP.md) reserves Phase 2 for UI/UX and frontend work. Implementation is deferred. Data engineering begins in Phase 3.
+
 PlantIQ will let plantation teams in Lampung and Bengkulu investigate crop conditions, estimate production, compare supply and transport plans, and review their financial and environmental effects. A person with the right authority decides whether to proceed.
 
 ## Start here
@@ -32,6 +34,8 @@ pwsh -NoProfile -File .\scripts\local.ps1 web
 Visit [the local workspace](http://127.0.0.1:3100) using this exact origin. For the broadest demo access use `admin@example.test`. The machine-generated password is in the ignored local file `.local\demo.secret`. Keep it private. The [identity ADR](docs/adr/004-pilot-identity.md) lists the role matrix.
 
 To use a personal Gmail or managed Workspace account, follow the [Google sign-in guide](docs/phases/google-sign-in.md). Create a Web client, then run `pwsh -NoProfile -File .\scripts\local.ps1 google` to configure the public ID and invite a demo analyst. Reload the login page. The password form accepts local PlantIQ credentials only.
+
+Follow the [Gmail sender and recovery guide](docs/phases/password-recovery.md) to enable emailed codes for existing local passwords. Delivery is disabled by default. The screen starts in dark mode and remembers the theme and locale in browser cookies.
 
 Run `pwsh -NoProfile -File .\scripts\local.ps1 test` for backend tests. Use the task `browser` for Playwright with installed Chrome while both servers run. Stop each terminal with Ctrl+C. Use `build` after changing the web client and before restarting it. Use `stop-database` after stopping the API to free memory.
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-28 · Header alignment and roadmap
+
+- Centered the theme icon, flag, country code and chevron and kept their positions stable across languages. Added a browser regression test for desktop and mobile.
+- Reserved Phase 2 for UI/UX and frontend work, deferred its implementation and shifted the previous phases 2–11 to 3–12. Updated dependencies, risk reviews, setup recommendations and competition checkpoints.
+
+## 2026-12-28 · Phase 1 workspace and recovery
+
+- Aligned workspace and header margins, added persistent dark and light themes, and paired local flag artwork with country codes in the language control.
+- Added optional [Gmail delivery for local password recovery](docs/phases/password-recovery.md), migration 0003, throttling, single-use challenges and server-side session revocation. Google-only identities remain separate.
+- Added browser and database regression checks. Live delivery remains pending sender and recipient setup.
+
 ## 2026-12-27 · Phase 1 login revision
 
 - Added optional Google Identity Services sign-in, explicit demo analyst invitations and a [Web client setup guide](docs/phases/google-sign-in.md).

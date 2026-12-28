@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-28 · Recovery browser test
+
+- Verify that resending a code clears the previous value before testing password validation.
+
 ## 2026-12-28 · Header alignment and roadmap
 
 - Centered the theme icon, flag, country code and chevron and kept their positions stable across languages. Added a browser regression test for desktop and mobile.

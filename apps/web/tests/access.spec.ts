@@ -251,9 +251,12 @@ test("local password recovery handles sender status, retry, errors and success",
   const alert = page.locator("form").getByRole("alert");
   await expect(alert).toHaveText(id.mailDisabled);
   await click(id.sendCode);
+  const otp = page.getByLabel(id.otp, { exact: true });
+  await otp.fill("99999999");
   await click(id.resend);
-  await expect(page.getByLabel(id.otp, { exact: true })).toBeEditable();
-  await page.locator("#code").fill("11111111");
+  // A successful resend replaces the input. Wait for the previous code to clear.
+  await expect(otp).toHaveValue("");
+  await otp.fill("11111111");
   await page.locator("#password").fill("synthetic-only-1");
   await page.locator("#confirm").fill("synthetic-only-2");
   await click(id.savePassword);
@@ -261,7 +264,7 @@ test("local password recovery handles sender status, retry, errors and success",
   await page.locator("#confirm").fill("synthetic-only-1");
   await click(id.savePassword);
   await expect(alert).toHaveText(id.codeInvalid);
-  await page.locator("#code").fill("01234567");
+  await otp.fill("01234567");
   await click(id.savePassword);
   await expect(page.getByText(id.resetDone)).toBeVisible();
   await expect(page.locator("#password")).toHaveValue("");

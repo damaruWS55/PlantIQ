@@ -1,6 +1,6 @@
 # Phase 1 handoff · 27 December 2026
 
-**Status** — Local foundation implemented. The live Nebius smoke test remains blocked on authorized access. CI is defined and has not run on GitHub. No production deployment, Phase 2 work, commit or push was performed during implementation.
+**Status** — The Phase 1 foundation is on the phase-1 branch. The live Nebius smoke test remains blocked on authorized access. No production deployment or Phase 2 implementation has started.
 
 ## What runs
 
@@ -12,6 +12,10 @@
 - [Local launch and clean setup](../../README.md), [CI workflow](../../.github/workflows/ci.yml) and [commit walkthrough](commit-guide.md).
 
 ## Checks on this workstation
+
+### 28 December 2026 · Recovery browser test
+
+[GitHub Actions on 57751e4](https://github.com/damaruWS55/PlantIQ/actions/runs/52206636836) passed six browser journeys and timed out waiting for the password mismatch warning. The test could fill an old input before a resend replaced it. It now enters a synthetic code and waits for the field to clear before entering the next code. With Playwright 1.66.1 and Chrome 159, the recovery test passed five repeats and all seven browser journeys passed together. Type checking passed. The test uses simulated mail responses and makes no delivery claim.
 
 ### 28 December 2026 · Header alignment and roadmap follow-up
 

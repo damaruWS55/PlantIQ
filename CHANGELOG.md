@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added a README setup guide for installing the pinned frontend and backend dependencies on a fresh workstation.
+
 ## 2026-12-28 · Recovery browser test
 
 - Verify that resending a code clears the previous value before testing password validation.

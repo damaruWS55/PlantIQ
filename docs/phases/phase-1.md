@@ -6,12 +6,17 @@
 
 - Next.js 16.5.3, React 19.3.1, Tailwind 4 and next-intl 4 on Node 24.24.0. Locale switching keeps the active tab, organization and session. A locale cookie persists across reloads. Indonesia is the default locale and dates use Asia/Jakarta.
 - FastAPI, SQLAlchemy 2, psycopg and Alembic on isolated Python 3.12.14. The existing system installations were left in place. Portable PostgreSQL 17.12 and PostGIS 3.7 run on loopback port 55432. The local demo and automated tests use separate databases.
+- New team members can set up a local PostgreSQL 17 and PostGIS 3.x instance with the [README installation guide](../../README.md#clean-installation-on-another-machine). The setup uses Alembic and a restricted runtime role and requires no Supabase service.
 - [Pilot identity and access matrix](../adr/004-pilot-identity.md) with three roles across Lampung and Bengkulu. The demo admin has different permissions in each organization. Its coordinates are illustrative city reference points. There are no operational measurements.
 - Argon2id password checks, opaque 30-minute server-side sessions, token rotation, exact-origin and custom-header login checks, session-bound CSRF on logout, session revocation, per-minute request counters and validation errors without submitted values. Browser cookies are HttpOnly and SameSite Strict. HTTPS enables Secure and the __Host- prefix. Plain HTTP is restricted by configuration to loopback origins.
 - Tenant views, role-dependent member and audit tabs, signed-in workspace details and localized errors. Application writes are limited to access and session state, local password recovery, counters and audit events. No self-service enrollment or role editor.
 - [Local launch and clean setup](../../README.md), [CI workflow](../../.github/workflows/ci.yml) and [commit walkthrough](commit-guide.md).
 
 ## Checks on this workstation
+
+### Dependency setup documentation
+
+Checked the README setup steps against Node 24 in package.json, Python 3.12 in .python-version, PostgreSQL 17 and PostGIS 3.5 in CI, and both dependency lockfiles. Verified the remote phase-1 branch and the README section links. No fresh workstation installation was run for this documentation change.
 
 ### 28 December 2026 · Recovery browser test
 

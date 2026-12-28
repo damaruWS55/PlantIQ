@@ -6,12 +6,19 @@ Integrated Plantation Industrial Intelligence Platform for Indonesia
 
 The [revised roadmap](ROADMAP.md) reserves Phase 2 for UI/UX and frontend work. Implementation is deferred. Data engineering begins in Phase 3.
 
+## Get the demo
+
+Open the [Phase 1 source branch](https://github.com/damaruWS55/PlantIQ/tree/phase-1) or download the [Phase 1 ZIP](https://github.com/damaruWS55/PlantIQ/archive/refs/heads/phase-1.zip). Git users can clone `phase-1` using the command in [Install dependencies](#install-dependencies). The app runs locally on your computer.
+
+The Phase 1 stack uses Next.js and TypeScript for the web app, FastAPI for the API, and PostgreSQL 17 with PostGIS 3.x for the database. PostgreSQL stores accounts, organization memberships, sessions and audit events. PostGIS stores geographic reference points and supports spatial queries. Alembic applies schema migrations. The demo runs against a local PostgreSQL server and requires no Supabase account.
+
 PlantIQ will let plantation teams in Lampung and Bengkulu investigate crop conditions, estimate production, compare supply and transport plans, and review their financial and environmental effects. A person with the right authority decides whether to proceed.
 
 ## Start here
 
 | If you need to… | Read |
 | --- | --- |
+| Set up a new laptop | [Install dependencies](#install-dependencies) · [Set up and run the local demo](#clean-installation-on-another-machine) |
 | Resume the project | [Approved scope and decisions](PROJECT_CONTEXT.md) · [Working agreement](AGENTS.md) · [Changes](CHANGELOG.md) |
 | Plan delivery | [Phases and acceptance criteria](ROADMAP.md) · [Phase 1 handoff](docs/phases/phase-1.md) · [Commit guide](docs/phases/commit-guide.md) |
 | Trace a decision across all 15 modules | [System boundaries and monorepo](docs/architecture/system.md) · [Data and agent contracts](docs/architecture/contracts.md) |
@@ -19,6 +26,42 @@ PlantIQ will let plantation teams in Lampung and Bengkulu investigate crop condi
 | Choose inputs and assess claims | [Data rights and coverage](docs/research/sources.md) · [Scientific evaluation and QA](docs/testing/strategy.md) · [Phase 0 checks](docs/testing/phase-0.md) |
 | Prepare a pilot | [Infrastructure and cost scenarios](docs/architecture/deployment.md) · [Security](SECURITY.md) |
 | Prepare a Devpost entry | [Nebius compliance and evidence](docs/hackathon/compliance.md) |
+
+## Install dependencies
+
+### 1. Install the tools
+
+| Tool | Version | Used for |
+| --- | --- | --- |
+| [Git](https://git-scm.com/install/) | Current release | Clone the repository |
+| [Node.js with npm](https://nodejs.org/en/download) | 24.x | Install and run the web app |
+| [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python | Python 3.12 installed through uv | Install and run the API |
+| [PostgreSQL](https://www.postgresql.org/download/) and [PostGIS](https://postgis.net/install/) | PostgreSQL 17 with compatible PostGIS 3.x | Run the API and database tests. Include the `psql` command-line client and enable the local PostgreSQL service. |
+
+### 2. Clone the project and install packages
+
+Open a new terminal after installing the tools. Run these commands one at a time. If you downloaded the ZIP, extract and open it first. If you already cloned PlantIQ, open the checkout on `phase-1`. In either case, continue from `node --version`.
+
+```text
+git clone --branch phase-1 https://github.com/damaruWS55/PlantIQ.git
+cd PlantIQ
+node --version
+npm --version
+uv --version
+psql --version
+
+cd apps/web
+npm ci
+cd ../..
+
+cd apps/backend
+uv python install 3.12
+uv sync --locked
+uv run python --version
+cd ../..
+```
+
+`npm ci` and `uv sync --locked` install from the repository lockfiles. For automated QA, run `npx playwright install chromium` from `apps/web`. Installed Chrome also works when `BROWSER_CHANNEL` is set to `chrome`. Continue with [database setup and first launch](#clean-installation-on-another-machine).
 
 ## Open the prepared Windows demo
 
@@ -41,22 +84,67 @@ Run `pwsh -NoProfile -File .\scripts\local.ps1 test` for backend tests. Use the 
 
 ## Clean installation on another machine
 
-Use Python 3.12 with uv, Node 24 with npm, PostgreSQL 17 and compatible PostGIS 3.x binaries. Run a private local cluster on loopback. Use a dedicated, empty cluster for this demo. Do not connect the setup or test commands to an operational database.
+Start with [Install dependencies](#install-dependencies). Run a dedicated local PostgreSQL cluster on loopback with PostGIS available. The PowerShell examples below use port 5432. Adjust the port and bootstrap username if your installation uses different settings.
 
-1. As the PostgreSQL bootstrap administrator, run these commands in psql. Choose a random local password at the prompt. The bootstrap account must be able to install PostGIS and seed tables with forced RLS. Never use it to serve HTTP.
+### 1. Create the databases
+
+Open a shell in the project root and connect with the local PostgreSQL bootstrap account.
+
+```powershell
+psql -h 127.0.0.1 -p 5432 -U postgres -d postgres
+```
+
+Run these commands once in psql. Choose a random password for `plantiq_app` at the hidden prompt.
 
 ```sql
 CREATE ROLE plantiq_app LOGIN NOSUPERUSER NOBYPASSRLS;
 \password plantiq_app
 CREATE DATABASE plantiq_demo;
 CREATE DATABASE plantiq_test;
+\q
 ```
 
-2. Supply environment variables privately in the appropriate terminal. Use SQLAlchemy URLs of the form `postgresql+psycopg://USER:ENCODED_PASSWORD@127.0.0.1:PORT/DATABASE`. Set `MIGRATION_URL` to the bootstrap connection for migrations or tests. Set `PLANTIQ_DATABASE_URL` to the plantiq_app connection. The settings are read from the process environment. No secrets file is loaded automatically.
-3. From apps/backend run `uv sync --locked`. With both URLs pointing to plantiq_test run `uv run pytest -q`. The suite migrates up/down/up and removes test tables at exit. Use `uv run ruff check .`, `uv run ruff format --check .` and `uv run mypy` for static checks.
-4. Switch both URLs to plantiq_demo. Run `uv run alembic upgrade head` and `uv run python -m plantiq.demo` once. Enter a unique local demo password at the hidden prompt. In a separate terminal with only the runtime URL, start `uv run uvicorn plantiq.api:create_app --factory --host 127.0.0.1 --port 8100 --no-proxy-headers` from apps/backend.
-5. From apps/web run `npm ci`, `npm run lint`, `npm run typecheck`, `npm run build` and `npm start`. Use `npm run dev` during active development. The web server forwards same-origin API requests to port 8100.
-6. For browser checks set DEMO_PASSWORD privately to the demo password in the test process, install Chromium via `npx playwright install chromium` and run `npm test` from apps/web. Alternatively set BROWSER_CHANNEL to chrome for an installed Chrome browser.
+### 2. Apply migrations and seed the demo
+
+From the project root, use the PostgreSQL bootstrap password for migration and seed commands. The seed command prompts for a separate demo login password of 16–256 characters.
+
+```powershell
+$databasePassword = [uri]::EscapeDataString((Read-Host 'PostgreSQL bootstrap password' -MaskInput))
+$env:MIGRATION_URL = "postgresql+psycopg://postgres:${databasePassword}@127.0.0.1:5432/plantiq_demo"
+Remove-Variable databasePassword
+Set-Location apps/backend
+uv run alembic upgrade head
+uv run python -m plantiq.demo
+Remove-Item Env:MIGRATION_URL
+```
+
+### 3. Start the API and web app
+
+Open a PowerShell 7 terminal in the project root. Enter the `plantiq_app` password chosen in step 1.
+
+```powershell
+$databasePassword = [uri]::EscapeDataString((Read-Host 'plantiq_app password' -MaskInput))
+$env:PLANTIQ_DATABASE_URL = "postgresql+psycopg://plantiq_app:${databasePassword}@127.0.0.1:5432/plantiq_demo"
+Remove-Variable databasePassword
+Set-Location apps/backend
+uv run uvicorn plantiq.api:create_app --factory --host 127.0.0.1 --port 8100 --no-proxy-headers
+```
+
+Open another terminal in the project root and start the web app.
+
+```powershell
+Set-Location apps/web
+npm run dev
+```
+
+Open [the local workspace](http://127.0.0.1:3100) and sign in as `admin@example.test` with the demo password from step 2. The web app forwards API requests to port 8100. To try the production build locally, use `npm run build` followed by `npm start` instead of the development server.
+
+### 4. Run the checks
+
+- **Backend** · In apps/backend, set both database URLs to the empty `plantiq_test` database using their respective roles. Run `uv run pytest -q`, `uv run ruff check .`, `uv run ruff format --check .` and `uv run mypy`. The test suite migrates and tears down its test tables.
+- **Frontend** · In apps/web, run `npm run lint`, `npm run typecheck` and `npm run build`.
+- **Browser** · Keep both demo servers running. In apps/web, install Chromium with `npx playwright install chromium`, set the `DEMO_PASSWORD` environment variable to the demo login password and run `npm test`. Set `BROWSER_CHANNEL` to `chrome` to use an installed Chrome browser.
+
 
 The standard provider profile makes no inference calls at startup. The hackathon profile is selected by PLANTIQ_PROFILE=hackathon. Its optional live probe requires separate authorization, a key, a model and a spending cap. Review the [competition constraints](docs/hackathon/compliance.md) first.
 

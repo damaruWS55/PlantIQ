@@ -4,6 +4,8 @@
 
 Phase references follow the 28 December 2026 roadmap revision. This numbering change leaves the rules review date and evidence unchanged.
 
+On 29 December 2026 the official rules were rechecked for Phase 2. Section 4 still requires a qualifying Nebius product and evidence of real use. The Phase 2 frontend uses synthetic fixtures and does not close the runtime gate. See the [official rules](https://nebiusaibuilderhackathon.devpost.com/rules) and [Phase 2 handoff](../phases/phase-2.md).
+
 ## Clock
 
 | Event (§1) | US Pacific local time | Asia/Jakarta (WIB) |

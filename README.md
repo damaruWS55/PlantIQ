@@ -2,13 +2,13 @@
 
 Integrated Plantation Industrial Intelligence Platform for Indonesia
 
-**Phase 1 · 27 December 2026** — Local foundation with authentication, organization switching, an access log, a member directory and three locales. The two workspaces are synthetic. There is no public deployment, operational dataset or evaluated model.
+**Phase 2 · Frontend preview** — Explore a synthetic plantation portfolio across Indonesia with a province selector, area chart, estate plans, searchable blocks and alerts, and read-only field review. The Phase 1 foundation provides sign-in, organization switching, a member directory, an access log and three locales. There is no public deployment, operational dataset or evaluated model.
 
-The [revised roadmap](ROADMAP.md) reserves Phase 2 for UI/UX and frontend work. Implementation is deferred. Data engineering begins in Phase 3.
+Open **Map**, select an estate, then select a parcel or its legend entry for the block detail. Change vegetation, colors and visible layers in the legend. The same browser remembers these preferences for each account and organization. **Reset legend** restores just that estate. See the [frontend coverage review](docs/phases/frontend-coverage.md) and [Phase 2 test evidence](docs/phases/phase-2.md).
 
 ## Get the demo
 
-Open the [Phase 1 source branch](https://github.com/damaruWS55/PlantIQ/tree/phase-1) or download the [Phase 1 ZIP](https://github.com/damaruWS55/PlantIQ/archive/refs/heads/phase-1.zip). Git users can clone `phase-1` using the command in [Install dependencies](#install-dependencies). The app runs locally on your computer.
+Open the [Phase 2 source branch](https://github.com/damaruWS55/PlantIQ/tree/phase-2) or download the [Phase 2 ZIP](https://github.com/damaruWS55/PlantIQ/archive/refs/heads/phase-2.zip). Git users can clone `phase-2` using the command in [Install dependencies](#install-dependencies). The app runs locally on your computer.
 
 The Phase 1 stack uses Next.js and TypeScript for the web app, FastAPI for the API, and PostgreSQL 17 with PostGIS 3.x for the database. PostgreSQL stores accounts, organization memberships, sessions and audit events. PostGIS stores geographic reference points and supports spatial queries. Alembic applies schema migrations. The demo runs against a local PostgreSQL server and requires no Supabase account.
 
@@ -40,10 +40,10 @@ PlantIQ will let plantation teams in Lampung and Bengkulu investigate crop condi
 
 ### 2. Clone the project and install packages
 
-Open a new terminal after installing the tools. Run these commands one at a time. If you downloaded the ZIP, extract and open it first. If you already cloned PlantIQ, open the checkout on `phase-1`. In either case, continue from `node --version`.
+Open a new terminal after installing the tools. Run these commands one at a time. If you downloaded the ZIP, extract and open it first. If you already cloned PlantIQ, open the checkout on `phase-2`. In either case, continue from `node --version`.
 
 ```text
-git clone --branch phase-1 https://github.com/damaruWS55/PlantIQ.git
+git clone --branch phase-2 https://github.com/damaruWS55/PlantIQ.git
 cd PlantIQ
 node --version
 npm --version
@@ -62,6 +62,8 @@ cd ../..
 ```
 
 `npm ci` and `uv sync --locked` install from the repository lockfiles. For automated QA, run `npx playwright install chromium` from `apps/web`. Installed Chrome also works when `BROWSER_CHANNEL` is set to `chrome`. Continue with [database setup and first launch](#clean-installation-on-another-machine).
+
+On Windows, if PowerShell blocks `npm.ps1`, use `npm.cmd ci` or `npm.cmd install` from `apps/web`. Use `npm.cmd run dev` to start the development server. Check `node --version` first and use the Node.js 24 installation for this project.
 
 ## Open the prepared Windows demo
 

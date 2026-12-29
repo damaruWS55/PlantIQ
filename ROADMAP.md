@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-**Roadmap revision, 28 December 2026.** Phases 0 and 1 retain their original scope. Phase 2 is reserved for UI/UX and frontend work. The former phases 2 through 11 move to phases 3 through 12. The owner deferred Phase 2 implementation.
+**Roadmap revision, 28 December 2026.** Phases 0 and 1 retain their original scope. Phase 2 is reserved for UI/UX and frontend work. The former phases 2 through 11 move to phases 3 through 12.
 
 Phase 0 is documentation only. Every subsequent phase needs explicit owner approval before work starts. The numbers below are proposed acceptance targets, never measured results. Preserve evidence by revision in docs/phases/ with environment, commands, counts, failures, limitations and outstanding approvals. Repeat affected regression tests after changes. A blocked live check stays open.
 
@@ -14,7 +14,7 @@ Phase 0 is documentation only. Every subsequent phase needs explicit owner appro
 
 ## Phase 1 · Repository foundation, database, authentication and internationalization
 
-**Status** — [Local implementation and test evidence](docs/phases/phase-1.md). Live Nebius access remains pending. Phase 2 requires separate approval.
+**Status** — [Local implementation and test evidence](docs/phases/phase-1.md). Live Nebius access remains pending. The owner approved the Phase 2 frontend scope separately.
 
 **Depends on** — P0 handoff, owner approval and a viable supported toolchain. Choose an identity integration appropriate to the pilot.
 
@@ -29,11 +29,11 @@ Phase 0 is documentation only. Every subsequent phase needs explicit owner appro
 
 ## Phase 2 · UI/UX and frontend only
 
-**Status** — Planned. Wait for separate owner approval before implementation.
+**Status** — Owner-approved frontend scope. See the [Phase 2 handoff](docs/phases/phase-2.md) for decisions and verification.
 
 **Depends on** — The P1 session, tenant selector, role permissions, locale catalogs and theme settings. Use the [module catalog](docs/architecture/system.md) to map user tasks to screens.
 
-**Work** — Design navigation and responsive layouts for the workspace. Prototype a localized journey from an overview to a plantation block, an alert and a read-only review. Reuse P1 endpoints for existing functions. Use clearly labelled synthetic fixtures in the frontend for unavailable data, including empty, loading, error and restricted states. Document the expected fields and interactions for later integrations.
+**Work** — Build a localized journey from Overview to schematic estate maps, Blocks, Alerts and read-only review. Reserve geographic boundaries and spatial queries for Phase 4. Use a shared selector covering all Indonesian provinces and a labelled synthetic portfolio with examples across several islands. Reuse P1 endpoints for existing functions. Cover empty, loading, error and restricted states. Document the expected fields and interactions for later integrations.
 
 **Boundary** — Keep the API, database, ingestion, models and external integrations unchanged. No operational writes, approvals or dispatches. A prototype cannot satisfy a later integration or field-validation gate.
 

@@ -109,18 +109,22 @@ test("localized login, tenant permissions, audit, refresh and sign out", async (
   await expect(page.locator("form").getByRole("alert")).toHaveText(id.credentials);
   await page.locator("#password").fill(password);
   await page.getByRole("button", { name: id.login, exact: true }).click();
-  const tenant = page.locator(".identity select");
+  const tenant = page.locator(".field-scope select").first();
   await tenant.selectOption({ label: "Lampung" });
-  await expect(page.locator("article").first()).toContainText("Lampung");
+  await expect(page.locator(".priority-list")).toContainText("KLB-01");
   await capture("workspace-mobile");
   await page.setViewportSize({ width: 1440, height: 900 });
   for (const width of [1440, 1600, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     const area = await page.locator(".workspace").boundingBox();
-    const brand = await page.locator(".brand").boundingBox();
-    expect(area!.width).toBeGreaterThanOrEqual(width * 0.9 - 1);
-    expect(area!.x).toBeCloseTo(brand!.x, 0);
-    expect(area!.x * 2 + area!.width).toBeCloseTo(width, 0);
+    const sidebar = await page.locator(".field-sidebar").boundingBox();
+    const account = await page.locator(".field-account").boundingBox();
+    expect(area!.x).toBe(0);
+    expect(sidebar!.x).toBe(0);
+    const right = width - area!.width;
+    expect(right).toBeGreaterThanOrEqual(24);
+    expect(right).toBeLessThanOrEqual(32);
+    expect(account!.x + account!.width).toBeCloseTo(area!.width, 1);
   }
   await page.setViewportSize({ width: 1600, height: 900 });
   await capture("workspace");
@@ -135,9 +139,9 @@ test("localized login, tenant permissions, audit, refresh and sign out", async (
   await page.getByRole("button", { name: en.audit }).click();
   await expect(page.locator("table")).toContainText(en.allowed);
   await tenant.selectOption({ label: "Bengkulu" });
-  await expect(page.locator("article").first()).toContainText("Bengkulu");
+  await expect(page.locator(".field-section").first()).toContainText(en.fieldNoHigh);
   await expect(page.getByRole("button", { name: en.members })).toHaveCount(0);
-  await page.locator("summary").click();
+  await page.locator(".field-reference summary").click();
   for (const [locale, catalog] of [
     ["zh-CN", zh],
     ["id-ID", id],
@@ -146,9 +150,11 @@ test("localized login, tenant permissions, audit, refresh and sign out", async (
     await page.locator(".lang select").selectOption(locale);
     await expect(page.locator("html")).toHaveAttribute("lang", locale);
     await expect(page.locator(".lang span")).toHaveText(locale.slice(-2));
-    await expect(page.getByRole("heading", { name: catalog.workspace })).toBeVisible();
-    await expect(page.locator("article").first()).toContainText("Bengkulu");
-    const values = page.locator("details dd");
+    await expect(
+      page.getByRole("heading", { name: catalog.fieldOverview, exact: true }),
+    ).toBeVisible();
+    await expect(page.locator(".field-reference")).toContainText("Bengkulu");
+    const values = page.locator(".field-reference dl").last().locator("dd");
     const expected = await page.evaluate(
       (locale) => [
         new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "Asia/Jakarta" }).format(
@@ -162,6 +168,7 @@ test("localized login, tenant permissions, audit, refresh and sign out", async (
     await expect(values).toHaveText(expected);
   }
   await page.reload();
+  await page.getByLabel(en.fieldAccount).click();
   await page.getByRole("button", { name: en.logout }).click();
   await expect(page.getByRole("heading", { name: en.signIn })).toBeVisible();
   await page.reload();
@@ -269,4 +276,29 @@ test("local password recovery handles sender status, retry, errors and success",
   await expect(page.getByText(id.resetDone)).toBeVisible();
   await expect(page.locator("#password")).toHaveValue("");
   expect(requests).toBe(3);
+});
+
+test("offline login shows a single error and can retry Google setup", async ({ page }) => {
+  let unavailable = true;
+  await page.route("**/api/session", (route) =>
+    route.fulfill(
+      unavailable
+        ? { status: 503, json: { code: "offline" } }
+        : { status: 401, json: { code: "session" } },
+    ),
+  );
+  await page.route("**/api/google/challenge", (route) =>
+    route.fulfill({ json: { enabled: false } }),
+  );
+  await page.goto("/");
+  await expect(page.locator("form").getByRole("alert")).toHaveText(id.offline + id.retry);
+  await expect(page.locator(".google-choice")).toHaveCount(0);
+  unavailable = false;
+  await page.getByRole("button", { name: id.retry }).click();
+  await expect(page.getByText(id.googleSetup)).toBeVisible();
+  for (const width of [320, 390, 768, 1024, 1920]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(page.locator("#email")).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
 });

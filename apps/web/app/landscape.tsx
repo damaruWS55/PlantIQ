@@ -17,12 +17,7 @@ function Grove({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
 
 export default function Landscape() {
   return (
-    <svg
-      className="landscape"
-      viewBox="0 0 800 780"
-      preserveAspectRatio="none"
-      aria-hidden="true"
-    >
+    <svg className="landscape" viewBox="0 0 800 780" preserveAspectRatio="none" aria-hidden="true">
       <defs>
         <filter id="grain">
           <feTurbulence
@@ -42,6 +37,15 @@ export default function Landscape() {
           <path d="M-10 763C232 598 572 665 820 509V810H-10Z" />
         </clipPath>
       </defs>
+      <g fill="none" stroke="var(--sun)" opacity=".23">
+        {range(17).map((i) => (
+          <path
+            key={i}
+            transform={`translate(${i * 13} 0)`}
+            d="M465 -26C472 59 570 15 573 91S663 126 687 193S760 202 843 277"
+          />
+        ))}
+      </g>
       <path
         fill="var(--peak)"
         d="M0 310L71 280 100 289 134 283 194 316 260 348 346 320 411 347 476 337 589 377 661 314 700 307 745 270 800 261V565H0Z"
@@ -124,6 +128,26 @@ export default function Landscape() {
             strokeWidth={8 + i * 0.6}
             d={`M-10 ${774 + i * 18}C232 ${610 + i * 21} 572 ${677 + i * 26} 820 ${521 + i * 17}`}
           />
+        ))}
+      </g>
+      <g stroke="var(--sun)" strokeWidth="2" strokeLinejoin="round">
+        <path
+          d="M349 516Q443 502 543 481L636 530Q530 560 414 572Z"
+          fill="var(--leaf)"
+          fillOpacity=".2"
+        />
+        <path
+          d="M543 481Q640 459 740 416L805 470Q718 508 636 530M414 572L470 623"
+          fill="none"
+          strokeDasharray="6 5"
+        />
+        {[
+          [349, 516],
+          [543, 481],
+          [636, 530],
+          [414, 572],
+        ].map(([x, y]) => (
+          <circle key={x} cx={x} cy={y} r="4" fill="var(--grove)" />
         ))}
       </g>
       <Grove x={707} y={592} s={1.65} />

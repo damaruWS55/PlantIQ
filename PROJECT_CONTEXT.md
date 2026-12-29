@@ -4,7 +4,7 @@ The owner approved the product and architectural direction in the discovery sess
 
 ## Purpose and scope
 
-PlantIQ is an integrated industrial decision workspace for Indonesian plantation and agribusiness teams. Start in Lampung and Bengkulu. Deliver a functional enterprise MVP across the full supply chain, sustainability and finance. Support reproducible research, a credible professional portfolio and an international hackathon entry. Evaluate usefulness through traceable decisions and measured outcomes.
+PlantIQ is an integrated industrial decision workspace for Indonesian plantation and agribusiness teams. The product covers Indonesia. Lampung and Bengkulu are the initial demo organizations. The Phase 2 frontend offers nationwide province selection with labelled synthetic records in selected provinces. Deliver a functional enterprise MVP across the full supply chain, sustainability and finance. Support reproducible research, a credible professional portfolio and an international hackathon entry. Evaluate usefulness through traceable decisions and measured outcomes.
 
 The [module catalog](docs/architecture/system.md) defines all 15 required capabilities. Each must exchange real inputs or outputs in at least one tested end-to-end workflow. A narrower hackathon demonstration does not change MVP acceptance.
 

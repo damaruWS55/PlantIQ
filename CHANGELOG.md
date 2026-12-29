@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Remember per-block vegetation, color and per-estate layer choices in browser storage for each account and organization. Keep the plan usable when storage fails. Added localized alert search by title or block and a [15-module frontend coverage review](docs/phases/frontend-coverage.md).
+
+- Moved the organization and province selectors above the data on Overview, Blocks and Alerts. Estate previews now open one enlarged simulated map with per-block vegetation and color choices, zoom, separate contour intervals, four road classes and a watercourse layer before drilling into individual blocks.
+
+- Aligned the compact desktop sidebar and header menu in one 76 px column with equal 16 px side margins and separated the Map title from the filters and responsive estate grid.
+
+- Revised Phase 2 with a collapsible sidebar, mobile navigation drawer, provincial area chart, selectable estate diagrams and a more compact sign-in screen. The diagrams use fictional shapes.
+
+- Added the Phase 2 workspace with nationwide province selection, synthetic block and alert registers, responsive navigation, filters and read-only review.
+
 - Added a README setup guide for installing the pinned frontend and backend dependencies on a fresh workstation.
 
 ## 2026-12-28 · Recovery browser test

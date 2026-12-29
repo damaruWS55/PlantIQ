@@ -5,24 +5,20 @@ import GoogleSignIn from "./google-sign-in";
 import { NextIntlClientProvider, useFormatter, useTranslations } from "next-intl";
 import {
   ArrowRight,
-  Check,
   ChevronDown,
   Eye,
   EyeOff,
-  ShieldCheck,
-  UserRound,
   KeyRound,
   LockKeyhole,
-  LogOut,
   Mail,
   MapPin,
-  RefreshCw,
 } from "lucide-react";
 import { catalogs, type Locale } from "./catalog";
 import Landscape from "./landscape";
 import Recovery from "./recovery";
 import Preferences from "./preferences";
 import { api, message } from "./api";
+import FieldWorkspace from "./field-workspace";
 
 type Tab = "workspace" | "audit" | "members";
 type Tenant = { id: string; name: string; role: string; permissions: Tab[] };
@@ -30,7 +26,7 @@ type Session = { email: string; csrf: string; tenants: Tenant[] };
 type Region = { name: string; latitude: number; longitude: number };
 type Member = { email: string; role: string };
 type EventRow = { time: string; role: string; action: string; allowed: boolean };
-type Data = Region | Member[] | EventRow[];
+type Data = Member[] | EventRow[];
 
 function Brand() {
   const t = useTranslations();
@@ -79,6 +75,18 @@ function Login({
     },
     [onLogin, setProblem],
   );
+  async function retryConnection() {
+    setBusy(true);
+    try {
+      onLogin(await api<Session>("session"));
+      setProblem("");
+    } catch (e) {
+      const reason = message(e);
+      setProblem(reason === "session" ? "" : reason);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget));
@@ -119,8 +127,19 @@ function Login({
           <form onSubmit={submit}>
             <h1>{t("signIn")}</h1>
             <p>{t("intro")}</p>
-            <GoogleSignIn dark={dark} onCredential={googleLogin} />
-            <div className="divider">{t("localLogin")}</div>
+            {problem === "offline" ? (
+              <p className="error login-offline" role="alert">
+                {t("offline")}
+                <button type="button" disabled={busy} onClick={retryConnection}>
+                  {t("retry")}
+                </button>
+              </p>
+            ) : (
+              <>
+                <GoogleSignIn dark={dark} onCredential={googleLogin} />
+                <div className="divider">{t("localLogin")}</div>
+              </>
+            )}
             {done && (
               <p role="status" className="success">
                 {t("resetDone")}
@@ -174,7 +193,7 @@ function Login({
                 {show ? <EyeOff size={19} /> : <Eye size={19} />}
               </button>
             </div>
-            {problem && (
+            {problem && problem !== "offline" && (
               <p className="error" role="alert">
                 {t(problem)}
               </p>
@@ -198,7 +217,15 @@ function Login({
   );
 }
 
-function Content({ tenant, tab, expired }: { tenant: Tenant; tab: Tab; expired: () => void }) {
+function Content({
+  tenant,
+  tab,
+  expired,
+}: {
+  tenant: Tenant;
+  tab: Exclude<Tab, "workspace">;
+  expired: () => void;
+}) {
   const t = useTranslations();
   const fmt = useFormatter();
   const [data, setData] = useState<Data>();
@@ -226,62 +253,6 @@ function Content({ tenant, tab, expired }: { tenant: Tenant; tab: Tab; expired: 
       </p>
     );
   if (!data) return <p role="status">{t("loading")}</p>;
-  if (!Array.isArray(data))
-    return (
-      <div className="overview">
-        <article className="pilot">
-          <div className="vista" aria-hidden="true">
-            <Landscape />
-          </div>
-          <h2>
-            <MapPin size={18} />
-            {t("location")}
-          </h2>
-          <h3>{data.name}</h3>
-          <p>{t("regionNote")}</p>
-          <dl>
-            {(["latitude", "longitude"] as const).map((key) => (
-              <div key={key}>
-                <dt>{t(key)}</dt>
-                <dd>{fmt.number(data[key], { minimumFractionDigits: 2 })}</dd>
-              </div>
-            ))}
-          </dl>
-        </article>
-        <article>
-          <h2>
-            <ShieldCheck size={18} />
-            {t("access")}
-          </h2>
-          <h3>{t(tenant.role)}</h3>
-          <ul>
-            {tenant.permissions.map((permission) => (
-              <li key={permission}>
-                <Check size={16} />
-                {t(permission)}
-              </li>
-            ))}
-          </ul>
-        </article>
-        <details>
-          <summary>
-            {t("format")} <ChevronDown size={16} />
-          </summary>
-          <dl>
-            {[
-              ["date", fmt.dateTime(new Date("2026-12-27T00:00Z"), { dateStyle: "long" })],
-              ["number", fmt.number(1234.56)],
-              ["currency", fmt.number(123456, { style: "currency", currency: "IDR" })],
-            ].map(([key, value]) => (
-              <div key={key}>
-                <dt>{t(key)}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </details>
-      </div>
-    );
   const audit = tab === "audit";
   return (
     <div className="records">
@@ -325,41 +296,138 @@ function Content({ tenant, tab, expired }: { tenant: Tenant; tab: Tab; expired: 
   );
 }
 
+function RegionSummary({ tenant, data }: { tenant: Tenant; data: Region }) {
+  const t = useTranslations();
+  const fmt = useFormatter();
+  return (
+    <details className="field-reference">
+      <summary>
+        {t("location")} <ChevronDown size={16} />
+      </summary>
+      <div className="field-reference-body">
+        <p>
+          {data.name} · {t(tenant.role)}
+        </p>
+        <p>{t("regionNote")}</p>
+        <dl>
+          {(["latitude", "longitude"] as const).map((key) => (
+            <div key={key}>
+              <dt>{t(key)}</dt>
+              <dd>{fmt.number(data[key], { minimumFractionDigits: 2 })}</dd>
+            </div>
+          ))}
+        </dl>
+        <h3>{t("format")}</h3>
+        <dl>
+          {[
+            ["date", fmt.dateTime(new Date("2026-12-27T00:00Z"), { dateStyle: "long" })],
+            ["number", fmt.number(1234.56)],
+            ["currency", fmt.number(123456, { style: "currency", currency: "IDR" })],
+          ].map(([key, value]) => (
+            <div key={key}>
+              <dt>{t(key)}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </details>
+  );
+}
+
+function ScopedWorkspace({
+  header,
+  tenant,
+  expired,
+  account,
+  signOut,
+  scopeControls,
+}: {
+  tenant: Tenant;
+  expired: () => void;
+  account: string;
+  signOut: () => void;
+  scopeControls: React.ReactNode;
+  header: React.ReactNode;
+}) {
+  const [region, setRegion] = useState<Region>();
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    api<Region>("tenants/" + tenant.id + "/workspace")
+      .then((value) => {
+        if (active) {
+          setRegion(value);
+          setStatus("ready");
+        }
+      })
+      .catch((reason) => {
+        if (!active) return;
+        if (message(reason) === "session" || message(reason) === "denied") expired();
+        else setStatus("error");
+      });
+    return () => {
+      active = false;
+    };
+  }, [tenant.id, expired, attempt]);
+
+  return (
+    <FieldWorkspace
+      header={header}
+      organization={tenant.name}
+      tenantId={tenant.id}
+      allowed={tenant.permissions.filter((p) => p === "audit" || p === "members")}
+      status={status}
+      retry={() => {
+        setStatus("loading");
+        setAttempt((value) => value + 1);
+      }}
+      adminContent={(page) => <Content key={page} tenant={tenant} tab={page} expired={expired} />}
+      scopeControls={scopeControls}
+      signOut={signOut}
+      account={account}
+      regionSummary={region && <RegionSummary tenant={tenant} data={region} />}
+    />
+  );
+}
+
 function Shell({
+  preferences,
   account,
   signOut,
   expired,
 }: {
   account: Session;
+  preferences: React.ReactNode;
   signOut: () => void;
   expired: () => void;
 }) {
   const t = useTranslations();
   const [id, setId] = useState(account.tenants[0]?.id);
-  const [tab, setTab] = useState<Tab>("workspace");
-  const [version, refresh] = useState(0);
   const active = account.tenants.find((tenant) => tenant.id === id);
+  const header = (
+    <>
+      <Brand />
+      <span className="demo">{t("demo")}</span>
+      {preferences}
+    </>
+  );
   return (
-    <main className="shell">
-      <header>
-        <Brand />
-        <span className="demo">{t("demo")}</span>
-      </header>
-      <section className="workspace">
-        <div className="identity flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1>{t(tab)}</h1>
-          </div>
-          {active && (
+    <main className="shell field-workspace">
+      {active ? (
+        <ScopedWorkspace
+          header={header}
+          key={account.email + ":" + active.id}
+          tenant={active}
+          expired={expired}
+          account={account.email}
+          signOut={signOut}
+          scopeControls={
             <label>
               {t("choose")}
-              <select
-                value={id}
-                onChange={(e) => {
-                  setId(e.target.value);
-                  setTab("workspace");
-                }}
-              >
+              <select value={id} onChange={(e) => setId(e.target.value)}>
                 {account.tenants.map((tenant) => (
                   <option key={tenant.id} value={tenant.id}>
                     {tenant.name}
@@ -367,45 +435,24 @@ function Shell({
                 ))}
               </select>
             </label>
-          )}
+          }
+        />
+      ) : (
+        <div>
+          <header>{header}</header>
+          <div className="field-empty">
+            <p>{t("empty")}</p>
+            <button type="button" className="field-action" onClick={signOut}>
+              {t("logout")}
+            </button>
+          </div>
         </div>
-        {!active ? (
-          <p>{t("empty")}</p>
-        ) : (
-          <>
-            <nav>
-              {active.permissions.map((p) => (
-                <button
-                  key={p}
-                  aria-current={p === tab ? "page" : undefined}
-                  onClick={() => setTab(p)}
-                >
-                  {t(p)}
-                </button>
-              ))}
-              <button aria-label={t("reload")} onClick={() => refresh((v) => v + 1)}>
-                <RefreshCw size={16} />
-              </button>
-            </nav>
-            <Content key={id + tab + version} tenant={active} tab={tab} expired={expired} />
-          </>
-        )}
-        <footer className="flex flex-wrap justify-between gap-4">
-          <span>
-            <UserRound size={16} />
-            {account.email}
-          </span>
-          <button onClick={signOut}>
-            <LogOut size={16} />
-            {t("logout")}
-          </button>
-        </footer>
-      </section>
+      )}
     </main>
   );
 }
 
-function Screen({ dark }: { dark: boolean }) {
+function Screen({ dark, preferences }: { dark: boolean; preferences: React.ReactNode }) {
   const t = useTranslations();
   const [account, setAccount] = useState<Session | null>();
   const [problem, setProblem] = useState("");
@@ -445,7 +492,12 @@ function Screen({ dark }: { dark: boolean }) {
       </main>
     );
   if (!account)
-    return <Login dark={dark} problem={problem} setProblem={setProblem} onLogin={setAccount} />;
+    return (
+      <>
+        {preferences}
+        <Login dark={dark} problem={problem} setProblem={setProblem} onLogin={setAccount} />
+      </>
+    );
   return (
     <>
       {problem && (
@@ -453,7 +505,7 @@ function Screen({ dark }: { dark: boolean }) {
           {t(problem)}
         </p>
       )}
-      <Shell account={account} signOut={signOut} expired={expired} />
+      <Shell preferences={preferences} account={account} signOut={signOut} expired={expired} />
     </>
   );
 }
@@ -480,8 +532,12 @@ export default function Portal({
   }
   return (
     <NextIntlClientProvider locale={locale} messages={catalogs[locale]} timeZone="Asia/Jakarta">
-      <Preferences locale={locale} change={switchLocale} dark={dark} toggle={toggle} />
-      <Screen dark={dark} />
+      <Screen
+        dark={dark}
+        preferences={
+          <Preferences locale={locale} change={switchLocale} dark={dark} toggle={toggle} />
+        }
+      />
     </NextIntlClientProvider>
   );
 }

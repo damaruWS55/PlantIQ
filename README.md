@@ -1,21 +1,50 @@
 # PlantIQ
 
-PlantIQ is a decision-support workspace for plantation and agribusiness teams in Indonesia. The local demo uses synthetic workspaces for Lampung and Bengkulu.
+PlantIQ helps Indonesian plantation teams explore estate maps, inspect blocks and review field alerts. The demo uses simulated field data. It runs on Next.js and TypeScript, a Python API built with FastAPI, and PostgreSQL with PostGIS.
 
-Phase 1 includes local and Google sign-in, organization switching, role-based access, an audit log, and an interface in Indonesian, English, and Simplified Chinese. Phase 2 is planned for UI/UX and frontend work. See the [project roadmap](https://github.com/damaruWS55/PlantIQ/blob/phase-1/ROADMAP.md).
+## Set up a new installation
 
-## Download the source code
-
-The demo source is on the [`phase-1` branch](https://github.com/damaruWS55/PlantIQ/tree/phase-1).
+Install [Node.js 24 with npm](https://nodejs.org/en/download) and [uv](https://docs.astral.sh/uv/getting-started/installation/). [Download the ZIP](https://github.com/damaruWS55/PlantIQ/archive/refs/heads/phase-2.zip) or [clone the project](#get-the-source), then run these commands from the repository root.
 
 ```bash
-git clone --branch phase-1 https://github.com/damaruWS55/PlantIQ.git
+npm --prefix apps/web ci
+uv python install 3.12
+uv sync --directory apps/backend --locked
+npm --prefix apps/web run build
+```
+
+[Set up PostgreSQL 17 and PostGIS](#clean-installation-on-another-machine) once and [start the API](#3-start-the-api-and-web-app). In a second terminal at the repository root, start the web app.
+
+```bash
+npm --prefix apps/web start
+```
+
+Open [PlantIQ at 127.0.0.1:3100](http://127.0.0.1:3100) and sign in as `admin@example.test` with the demo password you chose during setup. On Windows, use Command Prompt or replace `npm` with `npm.cmd` if PowerShell blocks scripts.
+
+## Explore the demo
+
+Choose an organization and province to see priority alerts and block area by province. Open **Map** and select an estate. Use the legend to change vegetation, colors and visible layers. Your browser remembers these settings for each account and organization. **Reset legend** restores the current estate.
+
+Search **Blocks** or **Alerts** and open a record to review conditions, evidence and field checks. The maps are illustrative and the review is read-only. The interface supports Indonesian, English and Simplified Chinese. See the [frontend coverage review](docs/phases/frontend-coverage.md) and [Phase 2 test evidence](docs/phases/phase-2.md).
+
+| Demo account | Lampung | Bengkulu |
+|---|---|---|
+| `admin@example.test` | Administrator | Analyst |
+| `audit@example.test` | Auditor | No access |
+| `analyst@example.test` | No access | Analyst |
+
+## Get the source
+
+```bash
+git clone --branch phase-2 https://github.com/damaruWS55/PlantIQ.git
 cd PlantIQ
 ```
 
-You can also [download the Phase 1 ZIP](https://github.com/damaruWS55/PlantIQ/archive/refs/heads/phase-1.zip), extract it, and open the extracted folder in your terminal.
+Run the [installation commands](#set-up-a-new-installation) from this directory. The npm scripts live in `apps/web`, so the commands use `--prefix apps/web` to select the correct package.
 
-## System requirements
+## Install dependencies
+
+### System requirements
 
 | Tool | Version | Purpose |
 |---|---|---|
@@ -28,12 +57,12 @@ You can also [download the Phase 1 ZIP](https://github.com/damaruWS55/PlantIQ/ar
 
 The demo runs on a local PostgreSQL server with PostGIS. A Supabase account is optional for future hosting and is not required for this setup.
 
-## Project dependencies
+### Project dependencies
 
 | Area | Packages | Purpose |
 |---|---|---|
 | Frontend | `next`, `react`, `react-dom` | Application framework and interface |
-| Languages | `next-intl` | Translations and locale-aware formatting |
+| Localization | `next-intl` | Translations and locale-aware formatting |
 | Styling and icons | `tailwindcss`, `@tailwindcss/postcss`, `lucide-react` | Styles and icons |
 | Frontend tooling | `typescript`, `eslint`, `eslint-config-next`, `@types/*` | Type checking, linting, and type definitions |
 | Browser QA | `@playwright/test` | Automated browser tests |
@@ -42,48 +71,23 @@ The demo runs on a local PostgreSQL server with PostGIS. A Supabase account is o
 | Authentication | `argon2-cffi`, `google-auth` | Local password hashing and Google identity verification |
 | Backend tooling | `httpx`, `pytest`, `ruff`, `mypy` | HTTP client, tests, linting, and type checking |
 
-## Install dependencies
+### Package installation
 
-### Frontend
+The [setup commands](#set-up-a-new-installation) install the locked packages from [package-lock.json](apps/web/package-lock.json) and [uv.lock](apps/backend/uv.lock). To update web dependencies, use `npm install` in `apps/web`. For browser tests, run `npx playwright install chromium` in `apps/web` or set `BROWSER_CHANNEL=chrome` to use installed Chrome.
 
-From the project folder, run:
+## Clean installation on another machine
 
-```bash
-cd apps/web
-npm install
-```
+Complete the [installation commands](#set-up-a-new-installation) first. Run a dedicated local PostgreSQL cluster on loopback with PostGIS available. The PowerShell examples below use port 5432. Adjust the port and bootstrap username if your installation uses different settings.
 
-`npm install` installs all frontend dependencies listed in `package.json` in one command. For a clean installation that uses the checked-in lockfile exactly, use `npm ci`.
+### 1. Create the databases
 
-### Backend
-
-Open a terminal in the project folder and run:
-
-```bash
-cd apps/backend
-uv python install 3.12
-uv sync --locked
-```
-
-`uv sync --locked` installs the backend dependencies from `uv.lock`.
-
-### Browser QA
-
-From `apps/web`, install Chromium for Playwright:
-
-```bash
-npx playwright install chromium
-```
-
-## Set up the local database
-
-Start PostgreSQL locally and make sure PostGIS is installed for that server. The examples below use port `5432` and the bootstrap user `postgres`.
+Open a shell in the project root and connect with the local PostgreSQL bootstrap account.
 
 ```powershell
 psql -h 127.0.0.1 -p 5432 -U postgres -d postgres
 ```
 
-In `psql`, run the following once. Choose a password for the restricted `plantiq_app` role at the prompt.
+Run these commands once in psql. Choose a random password for `plantiq_app` at the hidden prompt.
 
 ```sql
 CREATE ROLE plantiq_app LOGIN NOSUPERUSER NOBYPASSRLS;
@@ -93,52 +97,33 @@ CREATE DATABASE plantiq_test;
 \q
 ```
 
-From the project folder, run the migrations and seed the demo. Enter the PostgreSQL bootstrap password when prompted. The seed command asks for a separate demo login password of 16–256 characters.
+### 2. Apply migrations and seed the demo
+
+From the project root, use the PostgreSQL bootstrap password for migration and seed commands. The seed command prompts for a separate demo login password of 16–256 characters.
 
 ```powershell
-Set-Location apps/backend
 $databasePassword = [uri]::EscapeDataString((Read-Host 'PostgreSQL bootstrap password' -MaskInput))
 $env:MIGRATION_URL = "postgresql+psycopg://postgres:${databasePassword}@127.0.0.1:5432/plantiq_demo"
 Remove-Variable databasePassword
-
+Set-Location apps/backend
 uv run alembic upgrade head
 uv run python -m plantiq.demo
 Remove-Item Env:MIGRATION_URL
 ```
 
-## Run PlantIQ
+### 3. Start the API and web app
 
-### Terminal 1 · Backend
-
-From the project folder, enter the password you created for `plantiq_app`.
+Open a PowerShell 7 terminal in the project root. Enter the `plantiq_app` password chosen in step 1.
 
 ```powershell
-Set-Location apps/backend
 $databasePassword = [uri]::EscapeDataString((Read-Host 'plantiq_app password' -MaskInput))
 $env:PLANTIQ_DATABASE_URL = "postgresql+psycopg://plantiq_app:${databasePassword}@127.0.0.1:5432/plantiq_demo"
 Remove-Variable databasePassword
-
+Set-Location apps/backend
 uv run uvicorn plantiq.api:create_app --factory --host 127.0.0.1 --port 8100 --no-proxy-headers
 ```
 
-### Terminal 2 · Frontend
-
-From the project folder, run:
-
-```bash
-cd apps/web
-npm run dev
-```
-
-Open [PlantIQ](http://127.0.0.1:3100). Use one of these local demo accounts with the password chosen in `python -m plantiq.demo`.
-
-| Demo account | Lampung | Bengkulu |
-|---|---|---|
-| `admin@example.test` | Administrator | Analyst |
-| `audit@example.test` | Auditor | No access |
-| `analyst@example.test` | No access | Analyst |
-
-For personal Google accounts, follow the [Google sign-in and invitation guide](https://github.com/damaruWS55/PlantIQ/blob/phase-1/docs/phases/google-sign-in.md).
+Leave the API running. In another terminal at the project root, run `npm --prefix apps/web start` and open [the local workspace](http://127.0.0.1:3100). The web app forwards API requests to port 8100. For development with live updates, use `npm --prefix apps/web run dev` in place of the start command.
 
 ## Run the checks
 
@@ -152,12 +137,44 @@ For personal Google accounts, follow the [Google sign-in and invitation guide](h
 
 For backend tests, point `MIGRATION_URL` and `PLANTIQ_DATABASE_URL` to the empty `plantiq_test` database using their respective roles. For browser tests, leave the demo API and web servers running and set `DEMO_PASSWORD` privately to the demo login password.
 
+For additional backend checks, run `uv run ruff check .`, `uv run ruff format --check .` and `uv run mypy` from `apps/backend`.
+
+## Open the prepared Windows demo
+
+Use two PowerShell 7 terminals (pwsh) in D:\PlantIQ. The local helper uses the ignored portable runtimes and loopback PostgreSQL cluster prepared on this workstation. It starts PostgreSQL when needed. If the servers are already listening, open the URL directly.
+
+```powershell
+# First terminal
+pwsh -NoProfile -File .\scripts\local.ps1 api
+# Second terminal
+pwsh -NoProfile -File .\scripts\local.ps1 web
+```
+
+Visit [the local workspace](http://127.0.0.1:3100) using this exact origin. For the broadest demo access use `admin@example.test`. The machine-generated password is in the ignored local file `.local\demo.secret`. Keep it private. The [identity ADR](docs/adr/004-pilot-identity.md) lists the role matrix.
+
+To use a personal Gmail or managed Workspace account, follow the [Google sign-in guide](docs/phases/google-sign-in.md). Create a Web client, then run `pwsh -NoProfile -File .\scripts\local.ps1 google` to configure the public ID and invite a demo analyst. Reload the login page. The password form accepts local PlantIQ credentials only.
+
+Follow the [Gmail sender and recovery guide](docs/phases/password-recovery.md) to enable emailed codes for existing local passwords. Delivery is disabled by default. The screen starts in dark mode and remembers the theme and locale in browser cookies.
+
+Run `pwsh -NoProfile -File .\scripts\local.ps1 test` for backend tests. Use the task `browser` for Playwright with installed Chrome while both servers run. Stop each terminal with Ctrl+C. Use `build` after changing the web client and before restarting it. Use `stop-database` after stopping the API to free memory.
+
 ## Project documentation
 
-| Topic | Link |
-|---|---|
-| Project scope and architecture | [Project context](https://github.com/damaruWS55/PlantIQ/blob/phase-1/PROJECT_CONTEXT.md) |
-| Current implementation and test evidence | [Phase 1 handoff](https://github.com/damaruWS55/PlantIQ/blob/phase-1/docs/phases/phase-1.md) |
-| Delivery phases and acceptance criteria | [Roadmap](https://github.com/damaruWS55/PlantIQ/blob/phase-1/ROADMAP.md) |
-| Branch, commit, and push workflow | [Commit guide](https://github.com/damaruWS55/PlantIQ/blob/phase-1/docs/phases/commit-guide.md) |
-| License | [MIT License](https://github.com/damaruWS55/PlantIQ/blob/main/LICENSE) |
+| If you need to… | Read |
+| --- | --- |
+| Set up a new laptop | [Set up a new installation](#set-up-a-new-installation) · [Set up and run the local demo](#clean-installation-on-another-machine) |
+| Resume the project | [Approved scope and decisions](PROJECT_CONTEXT.md) · [Working agreement](AGENTS.md) · [Changes](CHANGELOG.md) |
+| Plan delivery | [Phases and acceptance criteria](ROADMAP.md) · [Phase 1 handoff](docs/phases/phase-1.md) · [Phase 2 handoff](docs/phases/phase-2.md) · [Commit guide](docs/phases/commit-guide.md) |
+| Trace a decision across all 15 modules | [System boundaries and monorepo](docs/architecture/system.md) · [Data and agent contracts](docs/architecture/contracts.md) |
+| Review trade-offs | [Architecture decisions](docs/adr/README.md) · [Runtime compatibility](docs/research/environment.md) · [Risk register](docs/research/risks.md) |
+| Choose inputs and assess claims | [Data rights and coverage](docs/research/sources.md) · [Scientific evaluation and QA](docs/testing/strategy.md) · [Phase 0 checks](docs/testing/phase-0.md) |
+| Prepare a pilot | [Infrastructure and cost scenarios](docs/architecture/deployment.md) · [Security](SECURITY.md) |
+| Prepare a Devpost entry | [Nebius compliance and evidence](docs/hackathon/compliance.md) |
+
+The standard provider profile makes no inference calls at startup. The hackathon profile is selected by PLANTIQ_PROFILE=hackathon. Its optional live probe requires separate authorization, a key, a model and a spending cap. Review the [competition constraints](docs/hackathon/compliance.md) first.
+
+## First full workflow to prove
+
+A planner opens a block with a vegetation alert. An agronomist checks image quality and weather before a forecast is used. The planner compares dispatch options under inventory, cost and risk limits. The reviewer sees the source dates, uncertainty and trade-offs, then approves or rejects a versioned proposal. An auditor can reconstruct the report in any supported language.
+
+Use clearly labelled synthetic operations until the operator authorizes field records. Public imagery cannot establish actual yield, revenue or avoided emissions. The repository includes an [MIT license](LICENSE). Third-party data and assets need separate rights review.

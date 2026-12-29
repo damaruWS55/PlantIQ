@@ -1,5 +1,46 @@
 # Changelog
 
+## Unreleased
+
+- Remember per-block vegetation, color and per-estate layer choices in browser storage for each account and organization. Keep the plan usable when storage fails. Added localized alert search by title or block and a [15-module frontend coverage review](docs/phases/frontend-coverage.md).
+
+- Moved the organization and province selectors above the data on Overview, Blocks and Alerts. Estate previews now open one enlarged simulated map with per-block vegetation and color choices, zoom, separate contour intervals, four road classes and a watercourse layer before drilling into individual blocks.
+
+- Aligned the compact desktop sidebar and header menu in one 76 px column with equal 16 px side margins and separated the Map title from the filters and responsive estate grid.
+
+- Revised Phase 2 with a collapsible sidebar, mobile navigation drawer, provincial area chart, selectable estate diagrams and a more compact sign-in screen. The diagrams use fictional shapes.
+
+- Added the Phase 2 workspace with nationwide province selection, synthetic block and alert registers, responsive navigation, filters and read-only review.
+
+- Added a README setup guide for installing the pinned frontend and backend dependencies on a fresh workstation.
+
+## 2026-12-28 · Recovery browser test
+
+- Verify that resending a code clears the previous value before testing password validation.
+
+## 2026-12-28 · Header alignment and roadmap
+
+- Centered the theme icon, flag, country code and chevron and kept their positions stable across languages. Added a browser regression test for desktop and mobile.
+- Reserved Phase 2 for UI/UX and frontend work, deferred its implementation and shifted the previous phases 2–11 to 3–12. Updated dependencies, risk reviews, setup recommendations and competition checkpoints.
+
+## 2026-12-28 · Phase 1 workspace and recovery
+
+- Aligned workspace and header margins, added persistent dark and light themes, and paired local flag artwork with country codes in the language control.
+- Added optional [Gmail delivery for local password recovery](docs/phases/password-recovery.md), migration 0003, throttling, single-use challenges and server-side session revocation. Google-only identities remain separate.
+- Added browser and database regression checks. Live delivery remains pending sender and recipient setup.
+
+## 2026-12-27 · Phase 1 login revision
+
+- Added optional Google Identity Services sign-in, explicit demo analyst invitations and a [Web client setup guide](docs/phases/google-sign-in.md).
+- Centered the desktop login form and headings, extended the landscape across its panel and simplified the location caption to Indonesia.
+
+## 2026-12-27 · Phase 1 foundation
+
+- Added a Next.js workspace, three locale catalogs, a FastAPI backend and isolated dependency locks.
+- Added PostgreSQL/PostGIS migrations, a synthetic demo, scoped role checks, session controls, throttling and an append-only application audit trail.
+- Added profile validation for direct Token Factory calls, API and browser tests, CI configuration and Windows launch instructions.
+- Recorded [test results and outstanding work](docs/phases/phase-1.md) and a [commit walkthrough](docs/phases/commit-guide.md).
+
 ## 2026-12-27 · Phase 0 migration
 
 - Inspected the empty workspace and initialized local Git metadata with the existing Git defaults. No remote or commit.

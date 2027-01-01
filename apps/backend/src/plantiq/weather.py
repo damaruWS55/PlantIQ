@@ -90,6 +90,10 @@ def first_seen(folder: Path, data: Record) -> Seen:
 def dataset(root: Path, code: str, *, summary: bool = False) -> Record:
     folder = root / code
     current = read_json(folder / "current.json")
+    return snapshot_view(current, code, summary, {} if summary else read_json(folder / "runs.json"))
+
+
+def snapshot_view(current: Record, code: str, summary: bool, runs: Record) -> Record:
     if current:
         if current["province"] != code:
             raise ValueError("inconsistent snapshot")
@@ -101,7 +105,7 @@ def dataset(root: Path, code: str, *, summary: bool = False) -> Record:
                 "through": current["through"],
             }
     if not summary:
-        current["runs"] = read_json(folder / "runs.json")
+        current["runs"] = runs
     return current
 
 

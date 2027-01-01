@@ -1,0 +1,46 @@
+name: PlantIQ weather
+on:
+  schedule:
+    - cron: "0 0 * * *"
+    - cron: "0 10 * * *"
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: Current Jakarta schedule
+        required: true
+        type: choice
+        options: [morning, evening]
+
+permissions:
+  contents: read
+concurrency:
+  group: plantiq-weather
+  cancel-in-progress: false
+jobs:
+  weather:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    if: >-
+      github.repository == 'damaruWS55/PlantIQ' &&
+      github.event.repository.private == false &&
+      vars.PLANTIQ_WEATHER_PAUSED != 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: phase-3/data-engineering
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.13"
+      - working-directory: apps/backend
+        run: uv sync --locked --extra pipeline --no-dev --python 3.12
+      - working-directory: apps/backend
+        env:
+          WEATHER_PUBLISH_URL: ${{ secrets.PLANTIQ_WEATHER_PUBLISH_URL }}
+          SLOT: ${{ inputs.slot || (github.event.schedule == '0 0 * * *' && 'morning' || 'evening') }}
+          PREFECT_SERVER_ANALYTICS_ENABLED: "false"
+        run: |
+          export TZ=Asia/Jakarta
+          day=$(date +%F)
+          if [[ "$SLOT" == evening && "$(date +%H)" < "07" ]]; then day=$(date -d yesterday +%F); fi
+          uv run --no-sync python -m pipelines.cloud_weather "$SLOT" "$day"

@@ -431,8 +431,19 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
                 return error("denied", 403)
             if weather_read:
                 try:
-                    data = weather.dataset(
-                        cfg.weather_dir, code, summary=action == "weatherSummary"
+                    head = db.execute(
+                        text("""
+                        SELECT p.snapshot,h.runs FROM weather_heads h
+                        JOIN weather_publications p USING(province,version)
+                        WHERE h.province=:code
+                    """),
+                        {"code": code},
+                    ).first()
+                    summary = action == "weatherSummary"
+                    data = (
+                        weather.snapshot_view(head.snapshot, code, summary, head.runs)
+                        if head
+                        else weather.dataset(cfg.weather_dir, code, summary=summary)
                     )
                 except (OSError, ValueError, KeyError):
                     return error("fieldLoadError", 503)

@@ -24,6 +24,8 @@ type Snapshot = {
   through: string;
   start: string;
   fetched: string;
+  revision?: string;
+  sources?: string[];
   origin: "reanalysis" | "synthetic";
   runs: Record<string, Run>;
 };
@@ -123,7 +125,11 @@ export default function Weather({ tenant, province, detail, onHistory, canExport
       ) : (
         <>
           <p className="wx-source">
-            {t(data.origin === "synthetic" ? "wxSim" : "wxNasa")} · {date(day.date)} · {t("wxUtc")}
+            {data.origin === "synthetic" ? t("wxSim") : (
+              <a href="https://power.larc.nasa.gov/docs/referencing/" target="_blank" rel="noreferrer">
+                {t("wxNasa")}
+              </a>
+            )} · {date(day.date)} · {t("wxUtc")}
           </p>
           {!detail && (
             <div className="wx-current">
@@ -349,6 +355,9 @@ function HistoryPanel({
           )}
           <p className="wx-source">
             {t("wxRetrieved")} {time(data.fetched)} · {data.version.slice(0, 12)}
+            {data.origin === "reanalysis" && data.revision && (
+              <> · NASA Langley POWER Daily {data.revision} · {data.sources?.join(", ")}</>
+            )}
           </p>
         </>
       )}

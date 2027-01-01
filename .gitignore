@@ -1,4 +1,7 @@
 .local/
+.codex-attachments/
+.netlify/
+.weather/
 .hallmark/
 .env
 .env.*
@@ -24,3 +27,4 @@ coverage/
 .DS_Store
 
 client_secret*.json
+.neon

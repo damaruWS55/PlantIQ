@@ -9,9 +9,27 @@ from sqlalchemy import Connection, text
 
 Role = Literal["admin", "auditor", "analyst"]
 PERMISSIONS: dict[Role, tuple[str, ...]] = {
-    "admin": ("workspace", "audit", "members"),
-    "auditor": ("workspace", "audit"),
-    "analyst": ("workspace",),
+    "admin": (
+        "workspace",
+        "audit",
+        "members",
+        "weatherSummary",
+        "weatherData",
+        "weatherExport",
+        "sites",
+        "siteWrite",
+        "siteExport",
+    ),
+    "auditor": ("workspace", "audit", "weatherSummary", "sites"),
+    "analyst": (
+        "workspace",
+        "weatherSummary",
+        "weatherData",
+        "weatherExport",
+        "sites",
+        "siteWrite",
+        "siteExport",
+    ),
 }
 
 passwords = PasswordHasher(memory_cost=32768, time_cost=3, parallelism=1)

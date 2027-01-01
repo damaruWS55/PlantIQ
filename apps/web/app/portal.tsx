@@ -20,7 +20,16 @@ import Preferences from "./preferences";
 import { api, message } from "./api";
 import FieldWorkspace from "./field-workspace";
 
-type Tab = "workspace" | "audit" | "members";
+type Tab =
+  | "workspace"
+  | "audit"
+  | "members"
+  | "weatherSummary"
+  | "weatherData"
+  | "weatherExport"
+  | "sites"
+  | "siteWrite"
+  | "siteExport";
 type Tenant = { id: string; name: string; role: string; permissions: Tab[] };
 type Session = { email: string; csrf: string; tenants: Tenant[] };
 type Region = { name: string; latitude: number; longitude: number };
@@ -223,7 +232,7 @@ function Content({
   expired,
 }: {
   tenant: Tenant;
-  tab: Exclude<Tab, "workspace">;
+  tab: "members" | "audit";
   expired: () => void;
 }) {
   const t = useTranslations();
@@ -336,6 +345,7 @@ function RegionSummary({ tenant, data }: { tenant: Tenant; data: Region }) {
 }
 
 function ScopedWorkspace({
+  csrf,
   header,
   tenant,
   expired,
@@ -344,6 +354,7 @@ function ScopedWorkspace({
   scopeControls,
 }: {
   tenant: Tenant;
+  csrf: string;
   expired: () => void;
   account: string;
   signOut: () => void;
@@ -375,9 +386,11 @@ function ScopedWorkspace({
 
   return (
     <FieldWorkspace
+      csrf={csrf}
       header={header}
       organization={tenant.name}
       tenantId={tenant.id}
+      permissions={tenant.permissions}
       allowed={tenant.permissions.filter((p) => p === "audit" || p === "members")}
       status={status}
       retry={() => {
@@ -418,6 +431,7 @@ function Shell({
     <main className="shell field-workspace">
       {active ? (
         <ScopedWorkspace
+          csrf={account.csrf}
           header={header}
           key={account.email + ":" + active.id}
           tenant={active}

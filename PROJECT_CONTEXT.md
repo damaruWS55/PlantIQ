@@ -24,4 +24,4 @@ The [module catalog](docs/architecture/system.md) defines all 15 required capabi
 
 Use the [technology assessment](docs/research/environment.md) to choose a minimal compatible stack phase by phase. The proposed tools are candidates. Keep architecture changes explicit, maintenance costs visible and evaluation reproducible. The [roadmap](ROADMAP.md) separates build gates from evidence gates. A synthetic workflow can prove integration while field effectiveness remains unverified.
 
-No commodity, farm boundary, private data rights, actual throughput, approved budget, legal release license or operator identity was supplied. Defer these decisions to their first dependent gate as listed in the [handoff](docs/phases/phase-0.md).
+The [Phase 3 plan](docs/phases/phase-3.md) selects oil palm site screening and a zero-cost development budget. Field boundaries, private data rights, measured throughput and operator identity remain open. Follow the [original handoff](docs/phases/phase-0.md) for unresolved field gates.

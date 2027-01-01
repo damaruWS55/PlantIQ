@@ -11,6 +11,8 @@ TOKEN_FACTORY = "https://api.tokenfactory.nebius.com/v1"
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="PLANTIQ_", frozen=True)
     database_url: SecretStr
+    weather_dir: Path = Path(".weather")
+    processing_paused: bool = False
     google_client_id: str | None = None
     google_client_file: Path | None = None
     gmail_sender: str | None = None

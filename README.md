@@ -2,6 +2,18 @@
 
 PlantIQ helps Indonesian plantation teams explore estate maps, inspect blocks and review field alerts. The demo uses simulated field data. It runs on Next.js and TypeScript, a Python API built with FastAPI, and PostgreSQL with PostGIS.
 
+The [Phase 3 local build](docs/phases/phase-3.md#local-weather-preview) adds daily rainfall and temperature estimates for two public reference points, four simulated locations and per-location ZIP exports. Weather requires an initial download on the Phase 3 branch. The Phase 2 installation below still works without a weather worker.
+
+On the Phase 3 branch, open **Candidate sites** to compare land observations, inspect conflicting sources and download a simulated profile. For an existing local database, follow the [site migration and demo setup](docs/phases/phase-3.md#candidate-site-verification).
+
+For the [local Docker and Prefect demo](docs/phases/phase-3.md#docker-and-prefect), use CMD from the repository root on the configured Windows host. The launcher uses built-in Windows PowerShell. The worker checks the six weather points at 07:00 and 17:00 WIB.
+
+```bat
+scripts\docker.cmd start
+scripts\docker.cmd status
+scripts\docker.cmd qa
+```
+
 ## Set up a new installation
 
 Install [Node.js 24 with npm](https://nodejs.org/en/download) and [uv](https://docs.astral.sh/uv/getting-started/installation/). [Download the ZIP](https://github.com/damaruWS55/PlantIQ/archive/refs/heads/phase-2.zip) or [clone the project](#get-the-source), then run these commands from the repository root.
@@ -159,6 +171,8 @@ Follow the [Gmail sender and recovery guide](docs/phases/password-recovery.md) t
 Run `pwsh -NoProfile -File .\scripts\local.ps1 test` for backend tests. Use the task `browser` for Playwright with installed Chrome while both servers run. Stop each terminal with Ctrl+C. Use `build` after changing the web client and before restarting it. Use `stop-database` after stopping the API to free memory.
 
 ## Project documentation
+
+See the [Phase 3 data engineering plan](docs/phases/phase-3.md) for the local build, team responsibilities and acceptance checks.
 
 | If you need to… | Read |
 | --- | --- |

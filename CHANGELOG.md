@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Added separate UTC first-seen times for rainfall and temperature to weather ZIPs. Repeated loads preserve unchanged values' timestamps, and corrections update only the affected variable.
+
+- Added the Docker Compose demo and a persistent Prefect schedule. Transient morning failures receive one delayed retry per affected weather point. The QA report separates manual work and retries from the six scheduled slots.
+
+- Added tenant-scoped candidate sites, shared weather point access, synthetic observations, independent source review with history and versioned profile ZIPs. Added a local processing pause, bounded export retention and a disposable PostgreSQL restore drill.
+
+- Started the [Phase 3 local weather preview](docs/phases/phase-3.md). Added a NASA POWER backfill, seeded simulations, incremental validation, versioned Parquet snapshots, scoped access and ZIP exports. Overview and Data now show localized weather history, gaps and run details. Automated hosting and the Docker runtime remain unverified.
+
 - Remember per-block vegetation, color and per-estate layer choices in browser storage for each account and organization. Keep the plan usable when storage fails. Added localized alert search by title or block and a [15-module frontend coverage review](docs/phases/frontend-coverage.md).
 
 - Moved the organization and province selectors above the data on Overview, Blocks and Alerts. Estate previews now open one enlarged simulated map with per-block vegetation and color choices, zoom, separate contour intervals, four road classes and a watercourse layer before drilling into individual blocks.

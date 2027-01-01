@@ -1,6 +1,10 @@
+import csv
+import io
+import json
 import os
 import re
 import secrets
+import zipfile
 from unittest.mock import MagicMock
 from uuid import uuid4
 
@@ -51,18 +55,22 @@ def databases():
         # synthetic fixtures before exercising its protective downgrade.
         with admin.begin() as db:
             db.execute(
-                text("TRUNCATE audit_events, sessions, memberships, password_resets, accounts")
+                text(
+                    "TRUNCATE audit_events, sessions, memberships, password_resets, accounts,"
+                    "site_decisions,site_observations,site_reviewers,candidate_sites"
+                )
             )
         command.downgrade(config, "base")
         admin.dispose()
 
 
 @pytest.fixture
-def client(databases):
+def client(databases, tmp_path):
     admin, runtime, _ = databases
     with admin.begin() as db:
         db.execute(text("TRUNCATE rate_windows, sessions, audit_events, password_resets"))
     cfg = Settings(
+        weather_dir=tmp_path,
         database_url=SecretStr(os.environ["PLANTIQ_DATABASE_URL"]),
         origin=URL,
         gmail_sender=None,
@@ -114,6 +122,193 @@ def test_matrix(databases, client, user, region, permitted):
         assert db.execute(
             text("SELECT count(*) FROM audit_events WHERE NOT allowed")
         ).scalar() == 4 - len(permitted)
+
+
+def test_weather_permissions_and_export(client, databases, tmp_path):
+    from plantiq.weather import REFERENCE
+
+    _, _, ids = databases
+    url = f"/api/tenants/{ids['Lampung']}/"
+    folder = tmp_path / "18"
+    folder.mkdir()
+    row = dict(date="2024-01-01", rain=0, temp=23)
+    (folder / "current.json").write_text(
+        json.dumps(
+            dict(
+                province="18",
+                source="fixture",
+                point=[105.25, -5.43],
+                origin="synthetic",
+                version="abc",
+                revision="v1",
+                rights=REFERENCE,
+                days=[row],
+                latest=row,
+                sources=["fixture"],
+                start=row["date"],
+                through=row["date"],
+                fetched="2024-01-02",
+                availability="first_seen_at_fetch",
+            )
+        )
+    )
+    export = url + "weatherExport?province=18&start=2024-01-01&end=2024-01-01&version="
+    assert client.get(export + "abc").status_code == 401
+    login(client, "audit")
+    assert client.get(url + "weatherSummary").json()["latest"]["rain"] == 0
+    assert client.get(url + "weatherData").status_code == 403
+    assert client.get(export + "abc").status_code == 403
+    login(client, "admin")
+    assert client.get(url + "weatherData?province=17").status_code == 403
+    assert client.get(url + "weatherData").json()["days"] == [row]
+    assert client.get(export + "stale").status_code == 409
+    with zipfile.ZipFile(io.BytesIO(client.get(export + "abc").content)) as z:
+        [legacy] = csv.DictReader(z.read("daily.csv").decode().splitlines())
+        assert legacy["rain_first_seen_utc"] == legacy["temp_first_seen_utc"] == ""
+    # A trace change must invalidate the archive even with identical readings.
+    current = folder / "current.json"
+    snapshot = json.loads(current.read_text())
+    at = "2024-01-02T00:00:00+00:00"
+    snapshot.update(firstSeen={row["date"]: {"rain": at, "temp": at}}, availabilityVersion="v2")
+    current.write_text(json.dumps(snapshot))
+    assert "firstSeen" not in client.get(url + "weatherData").json()
+    with zipfile.ZipFile(io.BytesIO(client.get(export + "abc").content)) as z:
+        [latest] = csv.DictReader(z.read("daily.csv").decode().splitlines())
+        assert latest["rain_first_seen_utc"] == latest["temp_first_seen_utc"] == at
+    login(client, "analyst")
+    assert client.get(export + "abc").status_code == 403
+
+
+def test_sites(client, databases, tmp_path):
+    admin, runtime, ids = databases
+    base = f"/api/tenants/{ids['Lampung']}/sites"
+    other = f"/api/tenants/{ids['Bengkulu']}/sites"
+    assert client.get(base).status_code == 401
+    login(client)
+    hdr = {**HEADERS, "X-CSRF-Token": client.get("/api/session").json()["csrf"]}
+
+    def get(site):
+        return client.get(base, params={"site": site}).json()["profile"]
+
+    def ph(profile):
+        return next(g for g in profile["groups"] if g["attribute"] == "soil_ph")
+
+    def post(body):
+        return client.post(base, json=body, headers=hdr)
+
+    data = client.get(base + "?province=18").json()
+    first, second = [r["id"] for r in data["sites"]]
+    a, b = get(first), get(second)
+    assert first != second and a["weatherPoint"] == b["weatherPoint"] == "18"
+    assert client.get(other + "?site=" + first).status_code == 403
+    assert client.get(base + "?province=11").json()["sites"] == []
+    assert client.get(other[:-1] + "Export?site=" + first).status_code == 403
+    samples = ph(a)["samples"]
+    assert ph(a)["pending"] and ph(a)["reference"] is None and ph(a)["canReview"]
+    export = base[:-1] + "Export?site=" + first
+
+    def download():
+        with zipfile.ZipFile(io.BytesIO(client.get(export).content)) as zip_file:
+            return json.loads(zip_file.read("profile.json"))
+
+    assert ph(download())["reference"] is None
+    paused = Settings(
+        weather_dir=tmp_path,
+        database_url=SecretStr(os.environ["PLANTIQ_DATABASE_URL"]),
+        origin=URL,
+        processing_paused=True,
+    )
+    with TestClient(create_app(paused, runtime)) as reader:
+        login(reader)
+        readonly = {**HEADERS, "X-CSRF-Token": reader.get("/api/session").json()["csrf"]}
+        assert reader.get(base + "?site=" + first).json()["exportReady"]
+        assert reader.get(export).content == client.get(export).content
+        assert reader.get(base[:-1] + "Export?site=" + second).status_code == 503
+        assert (
+            reader.post(
+                base, json=dict(kind="create", province="18", code="PAUSE"), headers=readonly
+            ).status_code
+            == 503
+        )
+    assert [s["value"] for s in ph(download())["samples"]] == ["5.2", "5.8"]
+    review = dict(
+        kind="review",
+        site=first,
+        revision=ph(a)["revision"],
+        chosen=samples[1]["id"],
+        reason="Fixture checked",
+    )
+    assert post(dict(review, reason="  ")).status_code == 422
+    assert post(dict(review, chosen=ph(b)["samples"][0]["id"])).status_code == 409
+    assert post(review).status_code == 201
+    assert client.get(export + "&version=" + a["version"]).status_code == 409
+    assert post(review).status_code == 409
+    assert ph(download())["reference"] == "5.8" and get(second) == b
+    assert "reviewer" not in download()["history"][0]
+    add = dict(
+        kind="add",
+        site=first,
+        attribute="soil_ph",
+        value="6.20",
+        source="SIM-C",
+        observed="2026-12-01",
+    )
+    assert client.post(base, json=add, headers=HEADERS).status_code == 403
+    assert post(dict(add, value="16")).status_code == 422
+    assert post(dict(add, attribute="area")).status_code == 422
+    assert post(add).status_code == 201 and post(add).status_code == 409
+    updated = get(first)
+    assert ph(updated)["pending"] and not ph(updated)["canReview"]
+    assert ph(updated)["reference"] is None and get(second) == b
+    assert post(dict(review, revision=ph(updated)["revision"])).status_code == 409
+    create = dict(kind="create", province="18", code="NEW-01")
+    assert post(dict(create, province="17")).status_code == 409
+    new = post(create)
+    assert new.status_code == 201 and post(create).status_code == 409
+    assert get(new.json()["id"])["groups"] == []
+    with runtime.begin() as db:
+        for table in ["candidate_sites", "site_decisions", "site_observations", "weather_points"]:
+            assert db.scalar(text(f"SELECT count(*) FROM {table}")) == 0
+    login(client, "audit")
+    hdr["X-CSRF-Token"] = client.get("/api/session").json()["csrf"]
+    assert get(first)["history"][0]["reason"] == review["reason"]
+    assert client.get(export).status_code == 403 and post(add).status_code == 403
+    with admin.begin() as db:
+        assert (
+            db.scalar(
+                text("SELECT count(*) FROM audit_events WHERE action='siteReview' AND NOT allowed")
+            )
+            >= 3
+        )
+
+
+def test_site_lead_designation_requires_current_grant(client, databases):
+    admin, _, ids = databases
+    base = f"/api/tenants/{ids['Bengkulu']}/sites"
+    login(client, "analyst")
+    hdr = {**HEADERS, "X-CSRF-Token": client.get("/api/session").json()["csrf"]}
+    site = client.get(base + "?province=17").json()["profile"]
+    group = next(g for g in site["groups"] if g["pending"])
+    command = dict(
+        kind="review",
+        site=site["id"],
+        revision=group["revision"],
+        chosen=group["samples"][0]["id"],
+        reason="Synthetic test",
+    )
+    assert not group["canReview"]
+    assert client.post(base, json=command, headers=hdr).status_code == 409
+    with admin.begin() as db:
+        db.execute(
+            text("""INSERT INTO site_reviewers (tenant_id,actor_id,designation)
+            SELECT :tenant,id,'science_lead' FROM accounts WHERE email='analyst@example.test'
+            """),
+            dict(tenant=ids["Bengkulu"]),
+        )
+    assert client.post(base, json=command, headers=hdr).status_code == 201
+    with admin.begin() as db:
+        db.execute(text("DELETE FROM site_reviewers WHERE designation='science_lead'"))
+    assert client.get(base).json()["profile"]["history"][0]["reason"] == "Synthetic test"
 
 
 def test_csrf_rotation_logout(client):
@@ -430,3 +625,4 @@ def test_revoke(databases, client):
         db.execute(text("DELETE FROM memberships WHERE role='auditor'"))
     assert client.get("/api/session").json()["tenants"] == []
     assert client.get(f"/api/tenants/{ids['Lampung']}/audit").status_code == 403
+    assert client.get(f"/api/tenants/{ids['Lampung']}/weatherSummary").status_code == 403

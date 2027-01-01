@@ -30,13 +30,19 @@ if ($Task -in "database","api","api-mail","test","google") {
     if ($Task -eq "database") { return }
     Set-Location "$root\apps\backend"
     $db = if ($Task -eq "test") { "plantiq_test" } else { "plantiq" }
-    $env:PLANTIQ_DATABASE_URL = "postgresql+psycopg://plantiq_app:$(Get-Content "$local\app.secret")@127.0.0.1:55432/$db"
+    $neonUrl = Join-Path $local "neon-runtime\backend.url"
+    if ($Task -in "api","api-mail" -and (Test-Path -LiteralPath $neonUrl)) {
+        $env:PLANTIQ_DATABASE_URL = (Get-Content -LiteralPath $neonUrl -Raw).Trim()
+    } else {
+        $env:PLANTIQ_DATABASE_URL = "postgresql+psycopg://plantiq_app:$(Get-Content "$local\app.secret")@127.0.0.1:55432/$db"
+    }
     $env:PLANTIQ_GOOGLE_CLIENT_FILE = "$local\google-client-id"
     if ($Task -in "test","google") {
         $env:MIGRATION_URL = "postgresql+psycopg://postgres:$(Get-Content "$local\owner.secret")@127.0.0.1:55432/$db"
         if ($Task -eq "test") {
             Remove-Item Env:PLANTIQ_GOOGLE_CLIENT_FILE,Env:PLANTIQ_GOOGLE_CLIENT_ID -ErrorAction SilentlyContinue
-            uv run --frozen pytest -q
+            $env:UV_PROJECT_ENVIRONMENT = "$local\pipeline-env"
+            uv run --locked --extra pipeline pytest -q
         } else {
             uv run --frozen alembic upgrade head
             if ($LASTEXITCODE -ne 0) { throw "Migration failed" }

@@ -1,0 +1,39 @@
+# Optional isolated local database. Do not point the bootstrap job at a shared service.
+services:
+  database:
+    image: postgis/postgis:17-3.5
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: plantiq_demo
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:?missing demo owner password}
+    volumes:
+      - postgres-demo:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "plantiq_demo"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  bootstrap:
+    build:
+      context: ./apps/backend
+      target: demo
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      MIGRATION_URL: postgresql+psycopg://postgres:${DB_OWNER_PASSWORD}@database/plantiq_demo
+      RUNTIME_PASSWORD: ${RUNTIME_PASSWORD:?missing demo runtime password}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:?missing demo password}
+  api:
+    volumes:
+      - ./apps/backend/.weather:/data:ro
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+    environment:
+      PLANTIQ_DATABASE_URL: postgresql+psycopg://plantiq_app:${RUNTIME_PASSWORD}@database/plantiq_demo
+  worker:
+    volumes:
+      - ./apps/backend/.weather:/data
+volumes:
+  postgres-demo: {}

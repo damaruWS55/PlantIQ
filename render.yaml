@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: plantiq-api
+    runtime: python
+    plan: free
+    branch: phase-3/data-engineering
+    rootDir: apps/backend
+    buildCommand: pip install uv==0.12.13 && uv sync --locked --no-dev
+    startCommand: .venv/bin/uvicorn plantiq.api:create_app --factory --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.12"
+      - key: PLANTIQ_DATABASE_URL
+        sync: false
+      - key: PLANTIQ_ORIGIN
+        sync: false
+      - key: PLANTIQ_GOOGLE_CLIENT_ID
+        sync: false

@@ -16,6 +16,7 @@ import {
   Mountain,
   Leaf,
   CloudRain,
+  Sprout,
   ChevronRight,
   ArrowUpRight,
   Bell,
@@ -38,9 +39,18 @@ import {
 
 import { EstateMap, ParcelPlan } from "./estate-map";
 import { useLegend } from "./legend";
+import Weather from "./weather";
+import Sites from "./sites";
 
 type AdminPage = "audit" | "members";
-type Page = "fieldMap" | "fieldOverview" | "fieldBlocks" | "fieldAlerts" | AdminPage;
+type Page =
+  | "fieldMap"
+  | "fieldOverview"
+  | "fieldBlocks"
+  | "fieldAlerts"
+  | "weatherData"
+  | "sites"
+  | AdminPage;
 type Detail = { kind: "estate" | "block" | "alert"; id: string };
 type Filters = { estate: string; kind: string; priority: string; from: string; to: string };
 const emptyFilters: Filters = { estate: "", kind: "", priority: "", from: "", to: "" };
@@ -49,6 +59,8 @@ const mainPages = [
   { name: "fieldMap", Icon: MapIcon },
   { name: "fieldBlocks", Icon: List },
   { name: "fieldAlerts", Icon: Bell },
+  { name: "weatherData", Icon: CloudRain },
+  { name: "sites", Icon: Sprout },
 ] as const;
 const descriptions = {
   vegetation: ["fieldTitleVegetation", "fieldSourceVegetation", "fieldReasonVegetation"],
@@ -181,9 +193,11 @@ function FilterFields({
 }
 
 export default function FieldWorkspace({
+  csrf,
   header,
   organization,
   tenantId,
+  permissions,
   allowed,
   scopeControls,
   signOut,
@@ -196,6 +210,8 @@ export default function FieldWorkspace({
   header: ReactNode;
   organization: string;
   tenantId: string;
+  csrf: string;
+  permissions: string[];
   allowed: AdminPage[];
   scopeControls: ReactNode;
   signOut: () => void;
@@ -423,18 +439,22 @@ export default function FieldWorkspace({
       <span>{t(name)}</span>
     </button>
   ));
-  const primaryButtons = mainPages.map(({ name, Icon }) => (
-    <button
-      type="button"
-      key={name}
-      title={t(name)}
-      aria-current={navPage === name ? "page" : undefined}
-      onClick={() => navigate(name)}
-    >
-      <Icon size={20} aria-hidden="true" />
-      <span>{t(name)}</span>
-    </button>
-  ));
+  const primaryButtons = mainPages
+    .filter(
+      ({ name }) => (name !== "weatherData" && name !== "sites") || permissions.includes(name),
+    )
+    .map(({ name, Icon }) => (
+      <button
+        type="button"
+        key={name}
+        title={t(name)}
+        aria-current={navPage === name ? "page" : undefined}
+        onClick={() => navigate(name)}
+      >
+        <Icon size={20} aria-hidden="true" />
+        <span>{t(name)}</span>
+      </button>
+    ));
   const navigation = (
     <>
       <nav className="field-main-nav" aria-label={t("fieldNav")}>
@@ -486,6 +506,17 @@ export default function FieldWorkspace({
     </div>
   );
   const inList = !last && (page === "fieldBlocks" || alertPage);
+  const weatherCode = blocks[0]?.province;
+  const weather = weatherCode && blocks.length > 0 && permissions.includes("weatherSummary") && (
+    <Weather
+      key={weatherCode}
+      tenant={tenantId}
+      province={weatherCode}
+      detail={page === "weatherData"}
+      canExport={permissions.includes("weatherExport")}
+      onHistory={permissions.includes("weatherData") ? () => navigate("weatherData") : undefined}
+    />
+  );
   const results = alertPage ? matchingAlerts.length : matchingBlocks.length;
 
   return (
@@ -574,7 +605,9 @@ export default function FieldWorkspace({
               <h1 ref={heading} tabIndex={-1}>
                 {title}
               </h1>
-              {!isAdmin && <span className="field-demo-note">{t("fieldDemo")}</span>}
+              {!isAdmin && page !== "weatherData" && (
+                <span className="field-demo-note">{t("fieldDemo")}</span>
+              )}
             </div>
             {(isAdmin || (last && !showMap)) && scope}
           </div>
@@ -691,10 +724,24 @@ export default function FieldWorkspace({
           {status === "ready" && isAdmin && allowed.includes(page) && adminContent(page)}
           {status === "ready" && !isAdmin && !showMap && (
             <>
-              {!blocks.length && (
+              {!blocks.length && page !== "sites" && (
                 <p role="status" className="field-empty">
                   {t("fieldNoProvince")}
                 </p>
+              )}
+              {page === "weatherData" && weather}
+              {page === "sites" && permissions.includes("sites") && (
+                <Sites
+                  key={tenantId + ":" + province}
+                  tenant={tenantId}
+                  province={province}
+                  csrf={csrf}
+                  permissions={permissions}
+                  onWeather={(code) => {
+                    changeProvince(code);
+                    navigate("weatherData");
+                  }}
+                />
               )}
               {!!blocks.length && !last && page === "fieldOverview" && (
                 <>
@@ -743,6 +790,7 @@ export default function FieldWorkspace({
                         <p className="field-empty">{t("fieldNoHigh")}</p>
                       )}
                     </section>
+                    {weather}
                     <section className="field-section area-chart">
                       <div className="field-section-heading">
                         <h2>{t("fieldAreaChart")}</h2>

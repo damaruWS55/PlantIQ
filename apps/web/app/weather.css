@@ -1,0 +1,304 @@
+.wx-data,
+.wx-card,
+.wx-dialog {
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+.wx-card h2,
+.wx-data h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.15rem;
+  font-weight: 650;
+}
+.wx-card h2 svg,
+.wx-data h2 svg,
+.wx-rain {
+  color: var(--chart);
+}
+.wx-source,
+.wx-notice,
+.wx-status span,
+.wx-status small,
+.wx-readout span,
+.wx-axis,
+.wx-scale {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.wx-current,
+.wx-toolbar,
+.wx-axis,
+.wx-dialog dl div {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.wx-current {
+  justify-content: start;
+  gap: 8px 32px;
+  margin-block: 12px;
+  font-size: 1.45rem;
+}
+.wx-notice {
+  margin-top: 8px;
+  color: var(--medium-ink);
+}
+.wx-status,
+.wx-charts,
+.wx-dialog {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.wx-status {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  margin-block: 16px;
+  gap: 1px;
+  overflow: hidden;
+  background: var(--line);
+}
+.wx-status > * {
+  background: var(--surface);
+  padding: 16px 20px;
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  min-width: 0;
+  align-content: start;
+}
+.wx-status button:disabled {
+  cursor: default;
+}
+.wx-status button:not(:disabled):hover {
+  background: var(--pressed);
+}
+.wx-status button:focus-visible {
+  outline-offset: -3px;
+}
+.wx-status strong {
+  font-size: 1.15rem;
+}
+.wx-ok,
+.wx-temp {
+  color: var(--pine);
+}
+.wx-bad {
+  color: var(--error);
+}
+.wx-toolbar {
+  justify-content: flex-start;
+  margin-block: 16px;
+}
+.wx-toolbar label {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--muted);
+  min-width: 0;
+}
+.wx-toolbar :is(input, select) {
+  font-size: 16px;
+  min-width: 0;
+  color: var(--ink);
+  border: 1px solid var(--control);
+  background: var(--surface);
+  border-radius: 8px;
+  min-height: 44px;
+  padding: 6px 12px;
+}
+.wx-toolbar button {
+  margin-left: auto;
+}
+.wx-charts {
+  padding: 20px;
+  margin-bottom: 12px;
+}
+.wx-readout {
+  display: flex;
+  gap: 16px 36px;
+  align-items: baseline;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 14px;
+}
+.wx-readout b {
+  color: var(--ink);
+  font-size: 1.125rem;
+  margin-left: 6px;
+  animation: wx-value 160ms ease-out;
+}
+.wx-readout span:nth-child(2) b {
+  color: var(--chart);
+}
+.wx-readout span:last-child b {
+  color: var(--pine);
+}
+.wx-plot h3 {
+  font-size: 0.925rem;
+  padding-top: 18px;
+  font-weight: 650;
+}
+.wx-graph {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  gap: 8px;
+  margin-block: 10px;
+}
+.wx-scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: right;
+  font-size: 12px;
+}
+.wx-surface {
+  height: clamp(105px, 17vh, 180px);
+  position: relative;
+}
+.wx-surface svg,
+.wx-surface input {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+}
+.wx-surface input {
+  cursor: crosshair;
+  opacity: 0;
+  margin: 0;
+  touch-action: pan-y;
+}
+.wx-surface:focus-within {
+  outline: 2px solid var(--pine);
+  outline-offset: 4px;
+}
+.wx-surface i {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  transform: translate(-50%, -50%);
+  background: currentColor;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+}
+.wx-axis {
+  font-size: 12px;
+  margin-left: 50px;
+}
+.wx-gaps {
+  margin-block: 12px;
+  font-size: 0.9rem;
+}
+.wx-gaps summary {
+  cursor: pointer;
+  color: var(--pine);
+  font-weight: 600;
+}
+.wx-dialog {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(420px, 100%);
+  max-height: 100dvh;
+  height: 100dvh;
+  padding: 24px;
+  color: var(--ink);
+  border-radius: 0;
+  animation: wx-slide 160ms ease-out;
+}
+.wx-dialog::backdrop {
+  background: var(--overlay);
+}
+.wx-dialog p,
+.wx-dialog li,
+.wx-dialog dl div {
+  padding-block: 8px;
+}
+.wx-dialog h3 {
+  padding-top: 20px;
+  font-weight: 650;
+}
+.wx-dialog dl div {
+  border-block-end: 1px solid var(--line);
+}
+@keyframes wx-value {
+  from {
+    opacity: 0.4;
+  }
+}
+@keyframes wx-slide {
+  from {
+    transform: translateX(100%);
+  }
+}
+@media (min-width: 1025px) {
+  .field-overview:has(.wx-card) .area-chart {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .field-overview .wx-card {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 760px) {
+  .wx-dialog {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: 85dvh;
+    height: auto;
+    border-radius: var(--radius) var(--radius) 0 0;
+    animation-name: field-sheet-in;
+  }
+  .wx-status {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .wx-status > * {
+    padding: 12px;
+  }
+  .wx-status strong {
+    font-size: 1rem;
+  }
+  .wx-status span,
+  .wx-status small {
+    font-size: 0.78rem;
+  }
+  .wx-charts {
+    padding: 12px;
+  }
+  .wx-readout {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .wx-readout strong {
+    grid-column: 1/-1;
+  }
+  .wx-readout b {
+    display: block;
+    margin: 0;
+    font-size: 1rem;
+  }
+  .wx-toolbar label {
+    flex: 1 1 136px;
+  }
+  .wx-toolbar button {
+    margin-left: 0;
+  }
+  .wx-graph {
+    grid-template-columns: 32px minmax(0, 1fr);
+  }
+  .wx-axis {
+    margin-left: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wx-dialog,
+  .wx-readout b {
+    animation: none;
+  }
+}

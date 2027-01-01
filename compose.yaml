@@ -1,0 +1,50 @@
+name: plantiq
+services:
+  api:
+    restart: unless-stopped
+    build:
+      context: ./apps/backend
+      target: api
+    environment:
+      - PLANTIQ_DATABASE_URL
+      - PLANTIQ_PROCESSING_PAUSED
+    ports:
+      - "127.0.0.1:${PLANTIQ_API_PORT:-8100}:8100"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import httpx; assert httpx.get('http://127.0.0.1:8100/api/session',timeout=4).status_code == 401"]
+      interval: 30s
+      timeout: 8s
+      start_period: 10s
+    volumes:
+      - weather:/data:ro
+  prefect:
+    restart: unless-stopped
+    image: plantiq-pipeline:local
+    build:
+      context: ./apps/backend
+      target: pipeline
+    command: ["prefect", "server", "start", "--host", "0.0.0.0"]
+    volumes:
+      - prefect-state:/home/worker/.prefect
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4200/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+  worker:
+    image: plantiq-pipeline:local
+    pull_policy: never
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 40s
+    environment:
+      PREFECT_API_URL: http://prefect:4200/api
+      PLANTIQ_PROCESSING_PAUSED: ${PLANTIQ_PROCESSING_PAUSED:-false}
+    depends_on:
+      prefect:
+        condition: service_healthy
+    volumes:
+      - weather:/data
+volumes:
+  weather: {}
+  prefect-state: {}

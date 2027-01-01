@@ -45,6 +45,8 @@ Phase 0 is documentation only. Every subsequent phase needs explicit owner appro
 
 ## Phase 3 · Data engineering and automated ingestion
 
+**Status** — Local build in progress on `phase-3/data-engineering`. The [Phase 3 plan](docs/phases/phase-3.md) records the initial 19 decisions and [six completion decisions](docs/phases/phase-3.md#phase-3-completion-decisions). The [Docker and Prefect demo](docs/phases/phase-3.md#docker-and-prefect) runs locally. Hosting, external deployment and the three-day QA observation are pending.
+
 **Depends on** — P1 scope enforcement, P2 screen-to-data mapping, rights ledger, sample area, units and a permitted source. Define the crop, production target and horizon before building crop-specific features.
 
 **Work** — Build scheduled Prefect ingestion for one public feed and a seeded synthetic ledger. Establish Bronze/Silver/Gold, lineage, schema compatibility, quarantine, incremental updates, backfill and a published warehouse snapshot.

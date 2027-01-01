@@ -4,7 +4,12 @@ const config = {
   poweredByHeader: false,
   experimental: { cpus: 1 },
   async rewrites() {
-    return [{ source: "/api/:path*", destination: "http://127.0.0.1:8100/api/:path*" }];
+    const backend = process.env.PLANTIQ_API_ORIGIN;
+    if ((backend || process.env.NETLIFY === "true") &&
+        (!backend || !/^https:\/\/[a-z0-9.-]+$/i.test(backend))) {
+      throw new Error("Set PLANTIQ_API_ORIGIN to the HTTPS origin of the PlantIQ API.");
+    }
+    return [{ source: "/api/:path*", destination: `${backend || "http://127.0.0.1:8100"}/api/:path*` }];
   },
   async headers() {
     return [

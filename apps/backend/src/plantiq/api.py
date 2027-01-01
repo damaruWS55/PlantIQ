@@ -1,15 +1,15 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from secrets import compare_digest, token_urlsafe
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from sqlalchemy import Connection, Engine, create_engine, text
 
-from plantiq import google_login, recovery
+from plantiq import google_login, recovery, sites, weather
 from plantiq.access import PERMISSIONS, audit, authenticate, digest, identify, scope, throttle
 from plantiq.config import Settings
 
@@ -38,6 +38,43 @@ def error(code: str, status: int) -> JSONResponse:
 
 def csrf(token: str) -> str:
     return digest("csrf:" + token)
+
+
+def stored_zip(
+    db: Connection, tenant: UUID, key: str, paused: bool, build: Callable[[], bytes]
+) -> bytes | None:
+    args = dict(t=tenant, k=digest(key))
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))"),
+        dict(key="export:" + str(tenant)),
+    )
+    content = db.scalar(
+        text("""
+        SELECT content FROM saved_exports WHERE tenant_id=:t AND cache_key=:k
+    """),
+        args,
+    )
+    if content is not None:
+        return bytes(content)
+    if paused:
+        return None
+    data = build()
+    if len(data) <= 524288:
+        db.execute(
+            text("""
+            INSERT INTO saved_exports(tenant_id,cache_key,content) VALUES (:t,:k,:data)
+        """),
+            dict(**args, data=data),
+        )
+        db.execute(
+            text("""
+            DELETE FROM saved_exports WHERE tenant_id=:t AND cache_key IN
+              (SELECT cache_key FROM saved_exports WHERE tenant_id=:t
+               ORDER BY saved_at DESC,cache_key OFFSET 32)
+        """),
+            args,
+        )
+    return data
 
 
 def create_app(settings: Settings | None = None, engine: Engine | None = None) -> FastAPI:
@@ -285,8 +322,39 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
                 )
             return reply(dict(email=actor.email, csrf=csrf(token), tenants=workspaces))
 
+    @routes.post("/tenants/{tenant_id}/sites")
+    def write_site(request: Request, tenant_id: UUID, body: sites.Command) -> Response:
+        with pool.begin() as db:
+            token = cookie(request)
+            actor = identify(db, token)
+            if not actor:
+                return error("session", 401)
+            role = scope(db, tenant_id)
+            event = "siteReview" if isinstance(body, sites.Decision) else "siteWrite"
+            if not valid_origin(request) or not compare_digest(
+                request.headers.get("x-csrf-token", "").encode(), csrf(token).encode()
+            ):
+                audit(db, "csrf", False, actor.id, tenant_id if role else None, role)
+                return error("csrf", 403)
+            if not role or "siteWrite" not in PERMISSIONS[role]:
+                audit(db, event, False, actor.id, tenant_id if role else None, role)
+                return error("denied", 403)
+            if throttle(db, "actor:" + str(actor.id), 120) or throttle(
+                db, "tenant:" + str(tenant_id), 600
+            ):
+                audit(db, "limit", False, actor.id, tenant_id, role)
+                return error("limited", 429)
+            if cfg.processing_paused:
+                audit(db, event, False, actor.id, tenant_id, role)
+                return error("sitePaused", 503)
+            result = sites.change(db, tenant_id, actor.id, body)
+            audit(db, event, result is not None, actor.id, tenant_id, role)
+            if not result:
+                return error("siteConflict", 409)
+            return reply({"id": str(result)}, 201)
+
     @routes.get("/tenants/{tenant_id}/{action}")
-    def read(request: Request, tenant_id: UUID, action: str) -> JSONResponse:
+    def read(request: Request, tenant_id: UUID, action: str) -> Response:
         with pool.begin() as db:
             actor = identify(db, cookie(request))
             if not actor:
@@ -298,11 +366,114 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
             ):
                 audit(db, "limit", False, actor.id, tenant_id if role else None, role)
                 return error("limited", 429)
-            known = action if action in {"workspace", "members", "audit"} else "access"
-            allowed = role is not None and action in PERMISSIONS.get(role, ())
+            weather_read = action in {"weatherSummary", "weatherData", "weatherExport"}
+            known = (
+                action
+                if weather_read
+                or action in {"workspace", "members", "audit", "sites", "siteExport"}
+                else "access"
+            )
+            allowed = role is not None and known != "access" and action in PERMISSIONS.get(role, ())
+            if allowed and action in {"sites", "siteExport"}:
+                target = request.query_params.get("site")
+                try:
+                    sid = UUID(target) if target else None
+                except ValueError:
+                    return error("invalid", 422)
+                if action == "sites":
+                    page = sites.browse(db, actor.id, request.query_params.get("province", ""), sid)
+                    audit(db, action, page is not None, actor.id, tenant_id, role)
+                    if page is None:
+                        return error("denied", 403)
+                    doc = page["profile"]
+                    available = not cfg.processing_paused
+                    if doc and cfg.processing_paused and role and "siteExport" in PERMISSIONS[role]:
+                        available = bool(
+                            db.scalar(
+                                text("SELECT 1 FROM saved_exports WHERE cache_key=:k"),
+                                dict(k=digest(f"sites:{doc['id']}:{doc['version']}")),
+                            )
+                        )
+                    return reply(
+                        {**page, "paused": cfg.processing_paused, "exportReady": available}
+                    )
+                doc = sites.profile(db, sid, actor.id) if sid else None
+                if not doc:
+                    audit(db, action, False, actor.id, tenant_id, role)
+                    return error("denied", 403)
+                if request.query_params.get("version", doc["version"]) != doc["version"]:
+                    audit(db, action, False, actor.id, tenant_id, role)
+                    return error("siteConflict", 409)
+                site_zip = stored_zip(
+                    db,
+                    tenant_id,
+                    f"sites:{sid}:{doc['version']}",
+                    cfg.processing_paused,
+                    lambda: sites.archive(doc),
+                )
+                audit(db, action, site_zip is not None, actor.id, tenant_id, role)
+                if site_zip is None:
+                    return error("sitePaused", 503)
+                return Response(
+                    site_zip,
+                    media_type="application/zip",
+                    headers={
+                        "Cache-Control": "no-store",
+                        "Content-Disposition": f'attachment; filename="{doc["code"]}.zip"',
+                    },
+                )
+            if weather_read and allowed:
+                codes = sites.points(db)
+                code = request.query_params.get("province") or (codes[0] if codes else "")
+                allowed = code in codes
             audit(db, known, allowed, actor.id, tenant_id if role else None, role)
             if not allowed:
                 return error("denied", 403)
+            if weather_read:
+                try:
+                    data = weather.dataset(
+                        cfg.weather_dir, code, summary=action == "weatherSummary"
+                    )
+                except (OSError, ValueError, KeyError):
+                    return error("fieldLoadError", 503)
+                if action != "weatherExport":
+                    data.pop("firstSeen", None)
+                    return reply(data)
+                query = request.query_params
+                if not data.get("version") or query.get("version") != data["version"]:
+                    return error("weatherUpdated", 409)
+                try:
+                    start, end = query.get("start", ""), query.get("end", "")
+                    key = f"weather:{code}:{data['version']}:{start}:{end}"
+                    trace = data.get("availabilityVersion", data.get("run", "legacy"))
+
+                    def build_weather() -> bytes:
+                        return weather.make_archive(data, start, end, folder=cfg.weather_dir / code)
+
+                    archive = stored_zip(
+                        db,
+                        tenant_id,
+                        f"v2:{trace}:{key}",
+                        cfg.processing_paused,
+                        build_weather,
+                    )
+                    if archive is None and cfg.processing_paused:
+                        # Previously downloaded v1 packages remain readable during a pause.
+                        archive = stored_zip(db, tenant_id, key, True, build_weather)
+                    if archive is None:
+                        return error("sitePaused", 503)
+                except ValueError:
+                    return error("invalid", 422)
+                except (OSError, KeyError):
+                    return error("fieldLoadError", 503)
+                return Response(
+                    archive,
+                    media_type="application/zip",
+                    headers={
+                        "Cache-Control": "no-store",
+                        "Content-Disposition": f'attachment; filename="plantiq-weather-{code}.zip"',
+                    },
+                )
             return read_data(db, action)
 
     app.include_router(routes)

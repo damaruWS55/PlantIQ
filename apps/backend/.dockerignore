@@ -1,0 +1,13 @@
+*
+!pyproject.toml
+!uv.lock
+!alembic.ini
+!migrations/
+!migrations/**
+!demo_bootstrap.py
+!src/
+!src/**
+!pipelines/
+!pipelines/*.py
+**/__pycache__
+**/*.pyc

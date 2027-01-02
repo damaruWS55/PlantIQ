@@ -134,7 +134,12 @@ def test_qa_counts_six_consecutive_slots_not_attempts(tmp_path, runner, monkeypa
     assert result["successfulSlots"] == 6
     assert result["threeDayWindowsStarting"] == ["2026-12-30"]
     root = tmp_path / "14" / "history"
-    prior = weather.read_json(next(root.glob("*.json")))
+    # Directory order can select the unscheduled import or the final slot.
+    prior = next(
+        event
+        for event in map(weather.read_json, root.glob("*.json"))
+        if event.get("scheduledFor") and datetime.fromisoformat(event["scheduledFor"]) == MORNING
+    )
     weather.put(
         root / "retry.json", dict(prior, at=clock[0].isoformat(), ok=False, retryOf=prior["id"])
     )

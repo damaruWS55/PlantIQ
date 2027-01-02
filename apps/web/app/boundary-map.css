@@ -154,3 +154,40 @@
   .gis-target .ol-scale-line { bottom: 30px; }
   .gis-actions button { padding-inline: 8px; }
 }
+.sat {
+  container-type: inline-size;
+  margin-block: 10px;
+  border-block: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.sat .sat-open {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: none;
+  padding: 0 8px;
+  color: var(--pine);
+  font-weight: 650;
+  width: 100%;
+  min-height: 44px;
+}
+.sat-body { display: grid; gap: 9px; padding-bottom: 14px; font-size: 14px; }
+.sat .sat-body p, .sat small { margin: 0; color: var(--muted); font-size: 13px; }
+.sat .sat-body .sat-note { color: var(--medium-ink); }
+.sat-body button { border: 1px solid var(--control); border-radius: 8px; padding: 8px; min-height: 44px; }
+.sat .sat-tabs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+@container (min-width: 420px) {
+  .sat .sat-tabs { grid-template-columns: repeat(4,minmax(0,1fr)); }
+}
+.sat .sat-tabs button { display: grid; justify-items: center; gap: 3px; font-size: 13px; }
+.sat .sat-tabs b { font-size: 16px; }
+.sat .sat-tabs button[aria-pressed="true"] { background: var(--pressed); border-color: var(--pine); color: var(--pine); }
+.sat-scale, .sat-labels { display: flex; justify-content: space-between; font-size: 12px; }
+.sat-scale i { flex: 1; height: 10px; }
+.sat-history { max-width: 600px; }
+.sat .sat-history summary { color: var(--pine); min-height: 44px; }
+.sat-list { overflow-y: auto; max-height: 180px; font-size: 13px; }
+.sat-list div { display: flex; flex-wrap: wrap; gap: 8px; padding-block: 6px; border-bottom: 1px solid var(--line); }
+.sat-list b { margin-left: auto; }

@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, RootModel, SecretStr, Validat
 from sqlalchemy import Connection, Engine, create_engine, text
 from sqlalchemy.exc import DBAPIError
 
-from plantiq import gis, google_login, recovery, sites, weather
+from plantiq import gis, google_login, imagery, recovery, sites, weather
 from plantiq.access import PERMISSIONS, audit, authenticate, digest, identify, scope, throttle
 from plantiq.config import Settings
 
@@ -473,6 +473,29 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
             if tile_coords is None or result.status_code >= 400:
                 audit(db, event, result.status_code < 400, actor.id, tenant_id, role)
             return result
+
+    @routes.get("/tenants/{tenant_id}/gis/imagery")
+    def block_imagery(
+        request: Request,
+        tenant_id: UUID,
+        block: UUID,
+        revision: Annotated[int, Query(gt=0, le=9223372036854775807)],
+    ) -> Response:
+        with pool.begin() as db:
+            actor = identify(db, cookie(request))
+            if not actor:
+                return error("session", 401)
+            role = scope(db, tenant_id)
+            if not role or "gis" not in PERMISSIONS[role]:
+                audit(db, "gis", False, actor.id, tenant_id if role else None, role)
+                return error("denied", 403)
+            if throttle(db, "actor:" + str(actor.id), 120) or throttle(
+                db, "tenant:" + str(tenant_id), 600
+            ):
+                return error("limited", 429)
+            result = imagery.series(db, tenant_id, block, revision)
+            audit(db, "gis", result is not None, actor.id, tenant_id, role)
+            return reply(result) if result is not None else error("denied", 403)
 
     @routes.get("/tenants/{tenant_id}/gis")
     def boundaries(

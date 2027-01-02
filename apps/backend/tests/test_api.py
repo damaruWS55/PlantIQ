@@ -60,7 +60,7 @@ def databases():
                 text(
                     "TRUNCATE audit_events, sessions, memberships, password_resets, accounts,"
                     "site_decisions,site_observations,site_reviewers,candidate_sites,"
-                    "gis_revisions,gis_features,gis_reviewers"
+                    "gis_scenes,gis_imagery_checks,gis_publishers,gis_revisions,gis_features,gis_reviewers"
                 )
             )
         command.downgrade(config, "base")
@@ -861,7 +861,48 @@ def test_gis_api(client, databases):
     first = submit(post(block, 201))
     second = submit(post(dict(block, code="B18"), 201))
     headers = sign_in("admin")
+    query = f"/imagery?block={first['feature']}&revision={first['revision']}"
+    assert client.get(base + query).json()["provisional"]
+    assert client.get(other + query).status_code == 403
+    assert client.get(base + query.replace(first["feature"], second["feature"])).status_code == 403
     approve(first)
+    from psycopg.types.json import Jsonb
+
+    with admin.begin() as db:
+        for n, source, coverage in [
+            (1, "landsat-c2-l2", 1),
+            (2, "landsat-c2-l2", 0.95),
+            (2, "sentinel-2-l2a", 0.8),
+            (2, "sentinel-2-l2a", 0.6),
+            (3, "landsat-c2-l2", 0.7999),
+        ]:
+            db.execute(
+                text("""INSERT INTO gis_scenes
+                (tenant_id,feature_id,revision,scene,source,platform,captured,resolution,coverage,means,preview)
+                VALUES (:t,:f,:r,:scene,:source,'fixture',:captured,10,:coverage,:means,:preview)
+            """),
+                dict(
+                    t=ids["Bengkulu"],
+                    f=first["feature"],
+                    r=first["revision"],
+                    source=source,
+                    scene=f"{source}-{n}" if coverage != 0.6 else "adjacent-tile",
+                    captured=f"2026-01-0{n}T00:00:00Z",
+                    coverage=coverage,
+                    means=Jsonb(dict(NDVI=0.4, EVI=0.3, NDMI=-0.15, NDWI=0))
+                    if coverage >= 0.8
+                    else None,
+                    preview=Jsonb({"quality": "AQ=="}),
+                ),
+            )
+    response = client.get(base + query)
+    assert response.headers["cache-control"] == "no-store"
+    payload = response.json()
+    assert not payload["provisional"] and payload["observations"][0]["means"] is None
+    assert len(payload["observations"]) == 4
+    assert payload["observations"][1]["coverage"] == 0.8
+    assert set(payload["images"]) == {"landsat-c2-l2-3", "sentinel-2-l2a-2"}
+    assert client.get(other + query).status_code == 403
     assert approve(second, 409)["code"] == "gisOverlap"
     overlaps = client.get(base + "?view=overlaps&feature=" + second["feature"]).json()
     assert overlaps["features"][0]["properties"]["neighbor"] == first["feature"]

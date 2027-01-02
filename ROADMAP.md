@@ -59,7 +59,7 @@ Phase 0 is documentation only. Every subsequent phase needs explicit owner appro
 
 ## Phase 4 · Geospatial intelligence and plantation management
 
-**Status** — Revisions 0007 and 0008 are installed locally and on Neon. The API and OpenLayers client support boundary submission and independent review. Admins can add Gmail accounts as Auditors per organization. Verification of approved boundaries, imagery, thematic layers and additional acceptance checks remain open. See [Phase 4 decisions and verification](docs/phases/phase-4.md).
+**Status** — Revisions 0007 through 0009 are installed locally and on Neon. The API and OpenLayers client support boundary submission and independent review. Admins can add Gmail accounts as Auditors per organization. Four simulated blocks have public Sentinel-2 and Landsat observations for NDVI, EVI, NDMI and NDWI. Independent boundary decisions, automated processing with verified quotas, thematic layers and additional acceptance checks remain open. See [Phase 4 decisions and verification](docs/phases/phase-4.md).
 
 **Depends on** — Versioned geometry policy, P3 snapshots, authorized scenes and cloud-quality thresholds.
 

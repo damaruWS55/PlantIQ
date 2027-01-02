@@ -219,3 +219,64 @@ Three consecutive anonymous navigations in a fresh Chrome context per build at 3
 | Anonymous session (401) | 884, 676, 523 | 788, 920, 71 |
 
 The anonymous UI no longer calls the session endpoint. The samples include variable network and startup latency. They do not measure completed Google authentication or guarantee a response time. Next, verify owner-approved boundaries, then validate scene discovery, masks and per-block vegetation indices against the 80% coverage rule.
+
+## Satellite preview on simulated boundaries · 2 January 2027
+
+The pilot uses real public observations over synthetic polygons. A submitted synthetic block is visible in **Map → Review boundaries → Vegetation & water**. The main map uses current approved revisions. Each observation belongs to one organization, feature and immutable revision. A new revision cannot inherit the prior geometry's results. The endpoint requires a session and GIS permission. The API can read the imagery tables but cannot publish scenes.
+
+### Sample and interpretation
+
+We queried the [Planetary Computer STAC catalog](https://planetarycomputer.microsoft.com/catalog) and used [anonymous, short-lived access](https://planetarycomputer.microsoft.com/docs/concepts/sas/) to read only the required parts of public Cloud Optimized GeoTIFFs. The local run examined up to eight intersecting scenes from each collection per province. The oldest observation was 21 October 2026 in Bengkulu and 8 November in Lampung. This is a sample of the catalog. Dates below refer to the sample and use UTC.
+
+| Block | Latest capture | Clear area | Selected capture | Clear area | NDVI |
+| --- | --- | ---: | --- | ---: | ---: |
+| SIM-LPG-01 | 27 Dec | 1.76% | Sentinel-2C, 17 Dec | 100.00% | 0.6174 |
+| SIM-LPG-02 | 27 Dec | 0.00% | Sentinel-2C, 17 Dec | 99.36% | 0.5133 |
+| SIM-BKL-01 | 30 Dec | 92.78% | Sentinel-2C, 30 Dec | 92.78% | 0.5764 |
+| SIM-BKL-02 | 30 Dec | 27.90% | Landsat 8, 8 Dec | 100.00% | 0.8458 |
+
+- Contains modified Copernicus Sentinel data (2026) and USGS/NASA Landsat Collection 2 Level 2 data. Sentinel-2 L2A uses [SCL classes](https://custom-scripts.sentinel-hub.com/custom-scripts/sentinel-2/scene-classification/) 4, 5 and 6. Landsat 8/9 masks [QA_PIXEL and QA_RADSAT](https://www.usgs.gov/landsat-missions/landsat-collection-2-quality-assessment-bands/) fill, dilated cloud, cirrus, cloud, shadow, snow, relevant band saturation and terrain occlusion.
+- Apply STAC reflectance scales and offsets before computing NDVI (NIR minus red over their sum), EVI (2.5 × (NIR − red) / (NIR + 6 × red − 7.5 × blue + 1)), [NDMI](https://www.usgs.gov/landsat-missions/normalized-difference-moisture-index) (NIR minus SWIR1 over their sum) and McFeeters NDWI (green minus NIR over their sum). These values alone cannot confirm crop type, water availability or land suitability.
+- Intersect each projected pixel with the block. Discard missing data and undefined ratios across all four metrics. Require at least 80% valid area before rounding. Weight means by valid area. The Sentinel grid is 10 m with nearest-neighbor 20 m SCL and SWIR1 inputs. Landsat uses 30 m. Only display colors clamp values to the interval from −1 to 1.
+- Within a UTC day and collection, use the scene with the highest valid coverage. A tie between qualifying collections on the same day favors Sentinel-2. Trends compare observations within each collection only. The API returns up to 90 daily observations plus the most recent qualifying one if older. The map shows a quantized index preview or the most recent coverage mask. Raw scenes and historical image tiles are not retained in Neon.
+
+### Daily processing prerequisites
+
+The optional Prefect entry point is `python -m pipelines.scene_job --serve` from `apps/backend` with the locked `pipeline` extra. It checks at 02:20 UTC (09:20 WIB) on a running worker. It targets approved blocks with approved estates in provinces 17 and 18. The worker reads up to 16 candidates per collection and estate and skips known scene IDs for each revision. Limits are 100 blocks per run, 65,536 cells per block, 96 MiB of response bodies and 600 seconds per reader.
+
+Use a dedicated non-owner, non-bypass login for each tenant. Set `PLANTIQ_IMAGERY_URL` using a direct session connection and `PLANTIQ_IMAGERY_TENANT` to the tenant UUID. An administrator must first register the principal and tenant in `gis_publishers` and grant schema usage, execution on `public.imagery_publisher(uuid)`, select on `gis_features`, `gis_revisions` and `gis_current`, select and insert plus column update on `gis_scenes.preview`, and select, insert and update on `gis_imagery_checks`. Never reuse a web credential or database owner.
+
+`PLANTIQ_IMAGERY_METERS` must point to a trusted JSON file with a timezone-aware ISO timestamp in `checked` and nonnegative fractions in `storage`, `compute` and `transfer`. Include the projected job cost in each fraction. Warn at 70%, pause at 85% and skip new reads when any value is unavailable or at least one hour old. Preserve the previous map on a skipped run. The pilot used a single local run. No recurring worker or publisher login was provisioned. Before activation, provide a reliable quota feed and test the publisher permissions, schedule and hosted retrieval.
+
+### Verification and release
+
+Python 3.12 with the locked pipeline extra passed Ruff, mypy and 52 tests on isolated PostgreSQL with PostGIS using `python -m pytest -q --tb=short -x`. Starlette emitted one TestClient deprecation warning. A rerun exposed a weather test selecting an arbitrary history file. The fixture now selects the scheduled first morning explicitly. The weather job is unchanged. Coverage tests include the 79.99% exclusion, the exact 80% cutoff, a lower-quality tile on the same date, preservation of the last qualifying map, idempotent writes, quota thresholds and tenant denial.
+
+Node 24.24.0 and Next.js 16.5.3 passed build, lint, type checking and all 35 Playwright tests in Chrome. Next.js emitted the existing workspace-root warning about multiple lockfiles. A 375 px test checked that the four metric buttons occupy two equal rows, switching to the latest mask hides index values and cross-source changes are suppressed.
+
+The Vercel Hobby team overview showed 30 seconds of 4 CPU hours and 28.84 MB of 100 GB fast transfer. The dashboard did not show build minutes. The Free Neon project reported 2,353 compute seconds and 1,171,558 transfer bytes before the release. The database measured 17,555,456 bytes. These observations describe one point in time and cannot authorize future jobs.
+
+Neon migration 0009 and publication ran in one transaction. The first attempt rolled back on exact coordinate equality because the public GeoJSON export rounded coordinates. Before retrying we verified identical exports to nine decimal places and a maximum Hausdorff distance below 1e-12 degrees. The transaction checked both conditions, the database revision, organization, block code, revision ID, state, simulated origin and expected record count. Neon then reported 58 block observations, four index previews, three additional masks and 160 kB for the scene table including indexes. The six boundaries remained submitted with no approvals. Four candidate sites and two memberships remained present. Row-level security is forced and the API role has select access without write privileges on the scene table.
+
+Both Hobby deployments reported READY in Singapore. Production returned 200 on the web homepage and 401 for anonymous session, boundary and imagery requests. Chrome at 390 × 844 rendered all four sample blocks on the hosted frontend using intercepted responses, simulated sign-in and local copies of the processed scenes. The document width remained 390 px throughout. An authenticated production request from the owner's physical phone remains unverified.
+
+## Province navigation and remaining work · 2 January 2027
+
+The map initializes from the selected province before the geometry request completes. With approved results the map fits those features. When results are empty the map keeps its initial frame or any pan made while loading. Reset restores the selected area. All provinces with no results restores the national view. No submitted geometry enters the approved layer.
+
+The 38 approximate frames in `apps/web/app/province-frames.ts` use [province GeoJSON from Ardian Saputra Hasibuan](https://github.com/ardian28/GeoJson-Indonesia-38-Provinsi/tree/486e89ca57c9f9910991dbf00afca26297b3baa3/Provinsi) ([license](../licenses/indonesia-province-frames.txt)). Match names to PlantIQ's BPS codes because several Papua source codes repeat. Round geographic minima down and maxima up to 0.01 degrees. Use the frames only for navigation. Administrative verification, area calculations and permissions are independent of these frames. The browser needs no additional service or geometry download to select a frame.
+
+Node 24.24.0 and Next.js 16.5.3 passed build, lint and type checking. Playwright passed all 37 Chrome tests. The province checks cover 38 distinct frames inside the national view, center coordinates at widths of 932 and 390 px, resetting after a pan, Lampung, Bengkulu, Southwest Papua and the national fallback. The browser used local fixtures for map tiles and GIS responses. The selected-province change was verified locally and has not been deployed to Vercel. Neon still showed three submitted pilot boundaries per organization at this check.
+
+### Open acceptance work
+
+| Area | Decisions | Next verification or implementation |
+| --- | --- | --- |
+| Boundaries and editing | 1–4, 9, 47–48 | Independently review each pilot estate before its blocks. Verify both tenants on a phone, support reopening saved drafts, comparing concurrent edits and retrying without losing geometry. Extend provisional vegetation beyond submitted synthetic examples when authorized. |
+| Map and block panel | 7–8, 10–14, 39–40, 44–45 | Complete the expandable phone panel with acquisition dates, weather and road access. Verify viewport IDs against the table, movement performance and usability on physical devices. Benchmark GeoJSON and the existing authorized vector tiles. |
+| Imagery and storage | 5–6, 15, 19–21, 49–52 | Verify hosted reads after approval, add map-wide mixed-date warnings and per-block capture labels, and validate private clip retention and regeneration. Connect reliable quota measurements and verify the scoped worker before enabling daily refresh. |
+| Elevation and slope | 16–18, 27–28 | Add GLO-30 and survey elevation, 10/50 m contours, median slope and selectable coverage by three groups and seven classes. |
+| Land cover | 22–26 | Intersect the 2021 palm layer with blocks, separate missing coverage, collect dated survey evidence and compare approved classes with historical mapping. |
+| Transport and water | 29–38, 41 | Implement reviewed road, water and drainage geometry, symbols and filters. Compute distances, alternatives and inspection follow-up. |
+| Cartography | 42–43, 46 | Persist visual styles and layer order. Generate attributed A4/A3 PNG and PDF exports on device. |
+| Phase exit | Roadmap | Check area reference error within 1%, independent index error within 0.0001, CRS round trips, masking, tile and cache isolation, and authorized Nebius schema evidence. |

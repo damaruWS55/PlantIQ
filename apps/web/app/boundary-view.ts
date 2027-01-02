@@ -20,9 +20,11 @@ import { getArea, getLength } from "ol/sphere";
 import { Circle, Fill, Stroke, Style, Text } from "ol/style";
 import { api } from "./api";
 import type { provinces } from "./field-data";
+import { mapFrame } from "./province-frames";
 
 export type Boundary = {
   id: string;
+  revision: number;
   featureType: "estate" | "block";
   province: keyof typeof provinces;
   code: string;
@@ -48,7 +50,6 @@ type Events = {
 };
 
 const projection = { featureProjection: "EPSG:3857", dataProjection: "EPSG:4326" };
-const national = transformExtent([94, -11.5, 141.5, 6.5], "EPSG:4326", "EPSG:3857");
 const json = new GeoJSON();
 
 // Import only coordinates. Do not attach file properties, KML links or styles to the map.
@@ -153,7 +154,13 @@ function caption(text: string, inverted = false) {
   });
 }
 
-export function mountMap(target: HTMLElement, events: Events, initial: typeof defaults) {
+export function mountMap(
+  target: HTMLElement,
+  events: Events,
+  initial: typeof defaults,
+  province: string,
+) {
+  const frame = transformExtent(mapFrame(province), "EPSG:4326", "EPSG:3857");
   const source = new VectorSource<Feature>({ wrapX: false });
   const pins = new VectorSource<Feature<Point>>({ wrapX: false });
   const groups = new Cluster({ source: pins, distance: 48, wrapX: false });
@@ -206,7 +213,7 @@ export function mountMap(target: HTMLElement, events: Events, initial: typeof de
   const duration = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180);
   function fit(extent: Extent, animate = true) {
     view.cancelAnimations();
-    const padding = extent === national ? [30, 12, 30, 12] : [45, 58, 45, 58];
+    const padding = extent === frame ? [30, 12, 30, 12] : [45, 58, 45, 58];
     view.fit(extent, { padding, maxZoom: 18, duration: animate ? duration() : 0 });
   }
   function visible() {
@@ -226,7 +233,7 @@ export function mountMap(target: HTMLElement, events: Events, initial: typeof de
   function home(animate = true) {
     select(null);
     const extent = source.getExtent();
-    fit(extent && !isEmpty(extent) ? extent : national, animate);
+    fit(extent && !isEmpty(extent) ? extent : frame, animate);
   }
   home(false);
   map.on("moveend", visible);
@@ -316,6 +323,7 @@ export function mountMap(target: HTMLElement, events: Events, initial: typeof de
     map.addInteraction(draw);
   }
   return {
+    map,
     populate(features: Feature[]) {
       source.addFeatures(features);
       for (const feature of features) {
@@ -327,7 +335,8 @@ export function mountMap(target: HTMLElement, events: Events, initial: typeof de
         pin.set("bounds", shape.getExtent());
         pins.addFeature(pin);
       }
-      home(false);
+      // The initial frame already covers an empty result. Preserve any pan while loading.
+      if (features.length) home(false);
       visible();
     },
     layers(next: typeof defaults) {

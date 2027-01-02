@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The GIS map now opens on the selected province even when no approved boundaries are available. The reset control restores that area. With approved estates the map still fits the filtered features.
+
+- Added revision 0009 and private per-block Sentinel-2 and Landsat previews for NDVI, EVI, NDMI and NDWI. The map uses the most recent scene with at least 80% clear area and can show the latest coverage mask. The four pilot blocks use public observations on simulated boundaries. Recurring processing remains off pending reliable quota measurements.
+
 - Added migration 0008 and an admin-only Gmail form for read-only Auditor membership in the current organization. No email is sent. Existing roles, disabled accounts and local passwords are preserved.
 
 - Moved the web and API functions to Singapore. Anonymous visitors see the sign-in form immediately. A successful sign-in includes the first workspace. Boundary reviews skip unnecessary history reads and show the reason and feature code in a confirmation dialog. Aligned phone controls and marked required fields across the app.

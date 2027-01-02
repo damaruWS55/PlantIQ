@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import id from "../../../locales/id-ID.json";
+import { provinces } from "../app/field-data";
+import { mapFrame } from "../app/province-frames";
 
 function shape(code: string, x: number, width: number, featureType = "block") {
   return {
@@ -12,6 +14,7 @@ function shape(code: string, x: number, width: number, featureType = "block") {
       origin: "synthetic",
       source: "QA fixture",
       areaM2: 25400,
+      revision: 11,
       state: "approved",
     },
     geometry: {
@@ -115,6 +118,53 @@ test("approved paginated features follow viewport, account preferences and tenan
   await expect(page.getByLabel(id.gisCodes)).toBeChecked();
 });
 
+test("all province frames are distinct and within Indonesia", () => {
+  const frames = Object.keys(provinces).map(mapFrame);
+  expect(new Set(frames.map((f) => f.join(","))).size).toBe(38);
+  const [west, south, east, north] = mapFrame("");
+  for (const [w, s, e, n] of frames) {
+    expect(w >= west && w < e && e <= east && s >= south && s < n && n <= north).toBeTruthy();
+  }
+});
+
+test("empty GIS follows province changes and restores the selected area after a pan", async ({ page }) => {
+  await page.setViewportSize({ width: 932, height: 840 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openMap(page, true);
+  const picker = page.getByRole("combobox", { name: id.fieldProvince, exact: true });
+  const canvas = page.locator(".gis-target");
+  async function checkCenter(lat: number, lon: number) {
+    await expect(page.getByText(id.gisEmpty)).toBeVisible();
+    await canvas.scrollIntoViewIfNeeded();
+    const box = (await canvas.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    const point = page.getByLabel(id.gisPoint);
+    await expect(point).toBeVisible();
+    const [y, x] = (await point.inputValue()).split(",").map(Number);
+    await page.mouse.up();
+    expect(Math.abs(y - lat)).toBeLessThan(0.2);
+    expect(Math.abs(x - lon)).toBeLessThan(0.2);
+    await page.locator(".gis-point button").last().click();
+  }
+  await picker.selectOption("18");
+  await checkCenter(-4.95, 104.76);
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 70, box.y + 80, { steps: 10 });
+  await page.mouse.up();
+  await page.getByTitle(id.gisFitProvince).click();
+  await checkCenter(-4.95, 104.76);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await picker.selectOption("17");
+  await checkCenter(-3.9, 102.41);
+  await picker.selectOption("92");
+  await checkCenter(-1.13, 131.42);
+  await picker.selectOption("");
+  await checkCenter(-2.53, 117.75);
+});
+
 test("tap a cluster on a phone, then tap a block and expand the source", async ({ browser, baseURL }) => {
   const page = await browser.newPage({
     baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: "reduce",
@@ -206,6 +256,47 @@ test("GeoJSON and KML preview the same boundary without automatic writes", async
   }
   expect(results[0]).toEqual(results[1]);
   expect(writes).toEqual(0);
+});
+
+test("mobile imagery uses the last clear scene and separates sources", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const raster = { width: 1, height: 1, extent: [11688546, -557306, 11688880, -556970],
+    quality: "AQ==", NDVI: "pA==", NDMI: "dA==", NDWI: "Pw==", EVI: "nQ==" };
+  const scene = { source: "sentinel-2-l2a", platform: "Sentinel-2", resolution: 10,
+    coverage: 0.8, means: { NDVI: 0.65, EVI: 0.4, NDMI: 0.15, NDWI: -0.4 } };
+  await page.route("**/gis/imagery?*", (r) => {
+    expect(new URL(r.request().url()).searchParams.get("revision")).toBe("11");
+    return r.fulfill({ json: { origin: "synthetic", provisional: false, status: "unknown",
+      checked: null, images: { cloudy: { ...raster, quality: "Ag==" }, clear: raster },
+      observations: [
+        { ...scene, scene: "cloudy", captured: "2026-12-27T03:00:00Z", coverage: 0.05, means: null },
+        { ...scene, scene: "clear", captured: "2026-12-17T03:00:00Z" },
+        { ...scene, source: "landsat-c2-l2", platform: "Landsat", resolution: 30,
+          scene: "earlier", captured: "2026-12-10T03:00:00Z" },
+      ] } });
+  });
+  await openMap(page);
+  await page.locator(".gis-list button").first().click();
+  await page.locator(".sat-open").click();
+  await expect(page.locator(".sat-body")).toContainText(id.satUnknown);
+  await expect(page.locator(".sat-tabs [aria-pressed=true]")).toContainText("NDVI");
+  const positions = await page.locator(".sat-tabs button").evaluateAll((buttons) =>
+    buttons.map((b) => b.getBoundingClientRect().left));
+  expect(positions.slice(0, 2)).toEqual(positions.slice(2));
+  expect(positions[0]).toBeLessThan(positions[1]);
+  for (const index of ["EVI", "NDMI", "NDWI"]) {
+    await page.locator(".sat-tabs button").filter({ hasText: index }).click();
+    await expect(page.locator(".sat-tabs [aria-pressed=true]")).toContainText(index);
+  }
+  await page.locator(".sat-history summary").click();
+  await expect(page.locator(".sat-list div")).toHaveCount(2);
+  await expect(page.locator(".sat-list")).not.toContainText("Δ");
+  await expect(page.locator(".sat-history svg rect")).toHaveCount(1);
+  await page.getByText(id.satInspect).click();
+  await expect(page.locator(".sat-tabs")).toHaveCount(0);
+  await expect(page.locator(".sat-body")).toContainText(id.satQuality);
+  await page.getByText(id.satReturn).click();
+  expect(await page.locator(".sat").evaluate(e => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
 });
 
 test("tile failure keeps attribution, overlays and coordinate selection", async ({ page }) => {

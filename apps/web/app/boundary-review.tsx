@@ -15,6 +15,7 @@ import ScaleLine from "ol/control/ScaleLine";
 import "ol/ol.css";
 import { api, message } from "./api";
 import Required from "./required";
+import Vegetation from "./vegetation";
 import type { Boundary } from "./boundary-view";
 import { provinces } from "./field-data";
 
@@ -77,11 +78,13 @@ async function readAll<T>(
 }
 
 function Preview({
+  path,
   row,
   siblings,
   overlaps,
   previous,
 }: {
+  path: string;
   row: Position;
   siblings: Position[];
   overlaps: Intersection[];
@@ -90,6 +93,7 @@ function Preview({
   const t = useTranslations();
   const target = useRef<HTMLDivElement>(null);
   const view = useRef<View | null>(null);
+  const previewMap = useRef<Map | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const format = new GeoJSON({ featureProjection: "EPSG:3857" });
@@ -160,9 +164,11 @@ function Preview({
       controls: [new ScaleLine({ minWidth: 48 })],
       layers: [new TileLayer({ source: osm }), new VectorLayer({ source, declutter: true })],
     });
+    previewMap.current = map;
     v.fit(selected.getGeometry()!.getExtent(), { padding: [35, 54, 48, 22], maxZoom: 18 });
     return () => {
       view.current = null;
+      previewMap.current = null;
       map.dispose();
     };
   }, [row, siblings, overlaps, previous]);
@@ -203,6 +209,12 @@ function Preview({
         {siblings.length > 1 && <span>{t("grRelated")}</span>}
         {previous && <span>{t("grReference")}</span>}
       </div>
+      {row.properties.featureType === "block" &&
+        (row.properties.state === "approved" ||
+          (row.properties.state === "submitted" && row.properties.origin === "synthetic")) && (
+          <Vegetation path={path} block={row.id} revision={row.properties.revision}
+            getMap={() => previewMap.current ?? undefined} />
+        )}
     </>
   );
 }
@@ -311,6 +323,7 @@ function Details({
       {info ? (
         <>
           <Preview
+            path={path}
             row={row}
             siblings={info.siblings}
             previous={previous}

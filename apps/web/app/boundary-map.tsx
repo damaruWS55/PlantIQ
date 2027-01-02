@@ -19,6 +19,7 @@ import {
 import "ol/ol.css";
 import { api, message } from "./api";
 import Required from "./required";
+import Vegetation from "./vegetation";
 import { provinces } from "./field-data";
 import { legendKey } from "./legend";
 import {
@@ -107,6 +108,7 @@ export default function BoundaryMap({ tenant, province, account, csrf, permissio
         canFinish: setFinish,
       },
       initial,
+      province,
     );
     map.current = view;
     if (canRead) {
@@ -231,7 +233,7 @@ export default function BoundaryMap({ tenant, province, account, csrf, permissio
             <button title={t("mapZoomOut")} onClick={() => map.current?.zoom(-1)}>
               <Minus />
             </button>
-            <button title={t("gisFit")} onClick={() => map.current?.home()}>
+            <button title={t(province ? "gisFitProvince" : "gisFit")} onClick={() => map.current?.home()}>
               <LocateFixed />
             </button>
           </div>
@@ -484,7 +486,10 @@ export default function BoundaryMap({ tenant, province, account, csrf, permissio
                 <p>
                   {t("gisApproved")} · {t(origins[selected.origin])}
                 </p>
-                <p>{t("gisImagery")}</p>
+                {selected.featureType === "block" && selected.revision && (
+                  <Vegetation path={path} block={selected.id} revision={selected.revision}
+                    getMap={() => map.current?.map} />
+                )}
                 <details ref={evidence}>
                   <summary>{t("fieldEvidence")}</summary>
                   {selected.source}

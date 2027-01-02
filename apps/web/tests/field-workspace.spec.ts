@@ -14,6 +14,9 @@ const lampung = {
 const bengkulu = { id: "bengkulu", name: "Bengkulu", role: "analyst", permissions: ["workspace"] };
 
 async function session(page: Page, tenants = [lampung, bengkulu]) {
+  await page.context().addCookies([
+    { name: "plantiq_local", value: "fixture", url: "http://127.0.0.1:3100", httpOnly: true },
+  ]);
   await page.route("**/api/session", (route) =>
     route.fulfill({ json: { email: "demo@example.test", csrf: "test", tenants } }),
   );
@@ -27,6 +30,68 @@ async function session(page: Page, tenants = [lampung, bengkulu]) {
     }),
   );
 }
+
+test("phone overview shares two control axes and equal outer margins", async ({ page }) => {
+  await session(page);
+  await page.goto("/");
+  await expect(page.locator(".priority-list")).toBeVisible();
+  for (const width of [320, 360, 390, 412, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    const positions = await page.evaluate(() => {
+      const rect = (q: string) => document.querySelector(q)!.getBoundingClientRect();
+      const center = (q: string) => rect(q).left + rect(q).width / 2;
+      const left = rect(".field-mobile");
+      const right = rect(".field-account summary");
+      const card = rect(".priority-list");
+      const first = rect(".field-scope label:first-child select");
+      const second = rect(".field-scope label:last-child select");
+      return [left.left - (innerWidth - right.right), first.left - card.left, second.right - card.right,
+        first.top - second.top, first.width - second.width, left.left - card.left,
+        center(".field-mobile") - center(".priority-list li svg:first-child"),
+        center(".field-account summary") - center(".priority-list li svg:last-child"),
+        center(".field-account summary") - center(".priority-list .field-row-link svg"),
+        document.body.scrollWidth - innerWidth];
+    });
+    expect(positions.map(Math.abs).every((n) => n <= 1), JSON.stringify({width,positions})).toBe(true);
+  }
+});
+
+test("an admin must confirm a Gmail address for the active tenant", async ({ page }) => {
+  await session(page);
+  const writes: object[] = [];
+  await page.route("**/api/tenants/lampung/members", (r) => {
+    if (r.request().method() === "GET") return r.fulfill({ json: [] });
+    expect(r.request().headers()["x-csrf-token"]).toBe("test");
+    const body = r.request().postDataJSON();
+    writes.push(body);
+    return r.fulfill({ status: 201, json: { email: body.email, role: "auditor" } });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: id.members }).click();
+  await page.setViewportSize({ width: 360, height: 800 });
+  const input = page.getByLabel(id.memberGmail);
+  await expect(input).toBeVisible();
+  const scope = await page.locator(".field-scope select").boundingBox();
+  const records = await page.locator(".records").boundingBox();
+  expect(scope!.width).toBeCloseTo(records!.width, 0);
+  const add = page.getByRole("button", { name: id.memberAdd });
+  await input.fill("example@example.test");
+  await add.click();
+  await expect(page.getByText(id.memberGmailOnly)).toBeVisible();
+  await input.fill("Example.Test@gmail.com");
+  page.once("dialog", (d) => d.dismiss());
+  await add.click();
+  expect(writes).toEqual([]);
+  page.once("dialog", async (d) => {
+    expect(d.message()).toContain("Lampung");
+    expect(d.message()).toContain("example.test@gmail.com");
+    await d.accept();
+  });
+  await add.click();
+  await expect(page.locator("table")).toContainText(id.auditor);
+  expect(writes).toEqual([{email: "example.test@gmail.com"}]);
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBe(360);
+});
 
 test("national coverage and tenant scope stay distinct", async ({ page }) => {
   await session(page);

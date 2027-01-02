@@ -1,0 +1,97 @@
+.gr-page, .gr-detail, .gr-grid, .gr-form, .gr-form label, .gr-grid nav {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  align-content: start;
+}
+.gr-page { overflow-wrap: anywhere; }
+.gr-heading { scroll-margin-top: 84px; }
+.gr-dialog {
+  margin: auto;
+  width: min(440px, calc(100vw - 32px));
+  max-height: 90dvh;
+  padding: 20px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+.gr-dialog::backdrop { background: var(--overlay); }
+.gr-dialog p, .gr-dialog blockquote { margin-block: 16px; }
+.gr-dialog blockquote {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding-inline-start: 12px;
+  border-inline-start: 3px solid var(--pine);
+  max-height: 28dvh;
+  overflow: auto;
+}
+.gr-heading, .gr-buttons, .gr-key, .gr-key span, .gr-page button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.gr-heading { justify-content: space-between; }
+.gr-heading h2 { font-size: 21px; }
+.gr-heading h3 { font-size: 19px; }
+.gr-page button {
+  min-height: 44px;
+  min-width: 44px;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 6px 10px;
+}
+.gr-page button:enabled:hover, .gr-grid nav button[aria-pressed="true"] {
+  background: var(--pressed);
+  border-color: var(--pine);
+  color: var(--pine);
+}
+.gr-grid { grid-template-columns: minmax(210px, 25%) minmax(0,1fr); gap: 22px; }
+.gr-grid nav { max-height: 72svh; overflow-y: auto; gap: 8px; padding: 3px; }
+.gr-grid nav button { display: grid; gap: 2px; justify-content: start; text-align: left; }
+.gr-grid nav small { font-size: 12px; color: var(--muted); font-weight: normal; }
+.gr-grid nav b { font-size: 16px; }
+.gr-grid nav span { font-size: 13px; }
+.gr-map { height: clamp(265px, 39svh, 520px); }
+.gr-key { flex-wrap: wrap; color: var(--muted); font-size: 13px; gap: 12px; }
+.gr-key span::before { content: ""; width: 20px; height: 4px; background: #843dc2; outline: 1px solid white; }
+.gr-key span:nth-child(n+2)::before { background: #22659c; }
+.gr-page .gr-notice, .gr-detail .gr-warning, .gr-page [role="alert"] {
+  background: var(--pressed);
+  color: var(--pine);
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+.gr-detail .gr-warning, .gr-page [role="alert"] { background: var(--error-bg); color: var(--error); }
+.gr-form textarea {
+  width: 100%;
+  border: 1px solid var(--control);
+  border-radius: 8px;
+  font-size: 16px;
+  padding: 9px;
+  color: var(--ink);
+  background: var(--color-paper);
+}
+.gr-form label, .gr-history { font-size: 14px; }
+.gr-buttons { justify-content: end; flex-wrap: wrap; }
+.gr-buttons button { padding-inline: 18px; }
+.gr-page .gr-primary:enabled { background: var(--pine); color: var(--on-button); }
+.gr-history article, .gr-history summary { border-top: 1px solid var(--line); padding-block: 12px; }
+.gr-history p { font-size: 13px; }
+.gr-detail summary { color: var(--pine); font-weight: 600; }
+@container (max-width: 759px) {
+  .gr-grid { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .gr-grid nav { display: flex; overflow-x: auto; }
+  .gr-grid nav button { flex: 0 0 152px; }
+  .gr-buttons button { flex: 1; padding-inline: 8px; }
+  .gr-map .ol-scale-line { bottom: 30px; }
+}
+@container (max-width: 460px) {
+  .gis-mode:has(button:nth-child(3)) { width: 100%; }
+  .gis-mode:has(button:nth-child(3)) svg { display: none; }
+  .gis-mode:has(button:nth-child(3)) button { padding-inline: 2px; }
+  .gr-heading { flex-wrap: wrap; }
+}

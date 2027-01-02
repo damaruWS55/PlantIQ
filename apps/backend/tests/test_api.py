@@ -5,6 +5,8 @@ import os
 import re
 import secrets
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from unittest.mock import MagicMock
 from uuid import uuid4
 
@@ -14,7 +16,7 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import create_engine, text
-from sqlalchemy.exc import ProgrammingError
+from sqlalchemy.exc import DBAPIError, IntegrityError, ProgrammingError
 
 from plantiq import google_login, recovery
 from plantiq.access import passwords
@@ -57,7 +59,8 @@ def databases():
             db.execute(
                 text(
                     "TRUNCATE audit_events, sessions, memberships, password_resets, accounts,"
-                    "site_decisions,site_observations,site_reviewers,candidate_sites"
+                    "site_decisions,site_observations,site_reviewers,candidate_sites,"
+                    "gis_revisions,gis_features,gis_reviewers"
                 )
             )
         command.downgrade(config, "base")
@@ -316,6 +319,11 @@ def test_csrf_rotation_logout(client):
     assert login(client, headers={**HEADERS, "Origin": "https://example.org"}).status_code == 403
     response = login(client)
     assert "httponly" in response.headers["set-cookie"].lower()
+    assert response.json() == client.get("/api/session").json()
+    first = response.json()["tenants"][0]
+    assert first["region"]["name"] == first["name"]
+    assert "region" not in response.json()["tenants"][1]
+    assert response.headers["cache-control"] == "no-store"
     assert "samesite=strict" in response.headers["set-cookie"].lower()
     old = client.cookies["plantiq_local"]
     login(client)
@@ -577,8 +585,10 @@ def test_google_flow(databases, monkeypatch, tmp_path):
                 google_login.invite_demo(db, "admin@example.test")
         claims["nonce"] = begin(c)
         assert complete(c, {}).status_code == 403
-        assert complete(c).status_code == 200
+        logged_in = complete(c)
+        assert logged_in.status_code == 200
         session = c.get("/api/session").json()
+        assert logged_in.json() == session
         assert session["email"] == email
         assert {t["name"]: t["role"] for t in session["tenants"]} == {
             "Lampung": "analyst",
@@ -616,6 +626,379 @@ def test_google_flow(databases, monkeypatch, tmp_path):
         assert c.get("/api/session").status_code == 401
         claims["nonce"] = begin(c)
         assert complete(c).status_code == 401
+
+
+def test_boundary_review(databases):
+    admin, runtime, ids = databases
+    tenant = ids["Bengkulu"]
+    with admin.begin() as owner:
+        actors = dict(owner.execute(text("SELECT email,id FROM accounts")).all())
+        reviewer = actors["admin@example.test"]
+        editor = actors["analyst@example.test"]
+        owner.execute(
+            text("INSERT INTO gis_reviewers VALUES (:tenant,:actor,'gis_reviewer')"),
+            [{"tenant": tenant, "actor": actor} for actor in (reviewer, editor)],
+        )
+
+    with runtime.connect() as db:
+
+        def scope(actor, organization=tenant):
+            db.execute(
+                text(
+                    "SELECT set_config('plantiq.actor',:actor,true), "
+                    "set_config('plantiq.tenant',:tenant,true)"
+                ),
+                {"actor": str(actor), "tenant": organization},
+            )
+
+        def feature(code, parent=None):
+            return db.scalar(
+                text("""
+                    INSERT INTO gis_features(tenant_id,kind,code,province,estate_id)
+                    VALUES (:tenant,:kind,:code,'17',:parent) RETURNING id
+                """),
+                dict(tenant=tenant, kind="block" if parent else "estate", code=code, parent=parent),
+            )
+
+        def draft(target, west, east):
+            return db.scalar(
+                text("""
+                    INSERT INTO gis_revisions(tenant_id,feature_id,shape,source,origin)
+                    VALUES (:tenant,:target,
+                        ST_Multi(ST_MakeEnvelope(:west,-4,:east,-3.99,4326)),
+                        'test','synthetic') RETURNING id
+                """),
+                dict(tenant=tenant, target=target, west=west, east=east),
+            )
+
+        def transition(key, state, version, reason=None):
+            return db.execute(
+                text("""
+                    UPDATE gis_revisions SET state=:state, version=:version, reason=:reason
+                    WHERE id=:key RETURNING state
+                """),
+                dict(key=key, state=state, version=version, reason=reason),
+            ).scalar_one()
+
+        def submit(target, west, east):
+            scope(editor)
+            key = draft(target, west, east)
+            transition(key, "submitted", 2)
+            scope(reviewer)
+            return key
+
+        scope(editor)
+        estate = feature("ESTATE-01")
+        first = feature("BLOCK-01", estate)
+        second = feature("BLOCK-02", estate)
+        with pytest.raises(IntegrityError), db.begin_nested():
+            draft(estate, 102, 102)
+        with pytest.raises(IntegrityError), db.begin_nested():
+            db.execute(
+                text("""
+                    INSERT INTO gis_revisions(tenant_id,feature_id,shape,source,origin)
+                    VALUES (:tenant,:target,ST_GeomFromText(
+                        'MULTIPOLYGON(((102 -4,103 -3,103 -4,102 -3,102 -4)))',4326),
+                        'self-intersection','synthetic')
+                """),
+                dict(tenant=tenant, target=estate),
+            )
+        key = draft(estate, 102, 102.03)
+        transition(key, "draft", 2)
+        with pytest.raises(DBAPIError, match="stale_revision"), db.begin_nested():
+            transition(key, "draft", 2)
+        transition(key, "submitted", 3)
+        with pytest.raises(ProgrammingError, match="review_denied"), db.begin_nested():
+            transition(key, "approved", 4, "Self review")
+        scope(reviewer)
+        with pytest.raises(ProgrammingError, match="review_denied"), db.begin_nested():
+            db.execute(
+                text("""
+                    UPDATE gis_revisions SET version=4, state='approved',
+                        shape=ST_Translate(shape,0.01,0), reason='Modified during review'
+                    WHERE id=:id
+                """),
+                {"id": key},
+            )
+        with pytest.raises(IntegrityError, match="review_reason_required"), db.begin_nested():
+            transition(key, "approved", 4)
+        transition(key, "approved", 4, "Survey checked")
+        first_id = submit(first, 102, 102.01)
+        transition(first_id, "approved", 3, "Inside estate")
+        adjacent = submit(second, 102.01, 102.02)
+        assert db.scalar(text("SELECT count(*) FROM gis_overlaps")) == 0
+        transition(adjacent, "approved", 3, "Shared edge")
+        overlap = submit(second, 102.005, 102.02)
+        assert db.scalar(
+            text("SELECT area_m2 FROM gis_overlaps WHERE revision_id=:id"), {"id": overlap}
+        ) == pytest.approx(614_000, rel=0.01)
+        with pytest.raises(IntegrityError, match="block_overlap"), db.begin_nested():
+            transition(overlap, "approved", 3, "Overlapping")
+        transition(overlap, "rejected", 3, "Correct overlap")
+        with pytest.raises(ProgrammingError, match="review_denied"), db.begin_nested():
+            transition(overlap, "draft", 4)
+        outside = submit(second, 102.02, 102.04)
+        with pytest.raises(IntegrityError, match="outside_estate"), db.begin_nested():
+            transition(outside, "approved", 3, "Crosses estate boundary")
+        transition(outside, "rejected", 3, "Outside estate")
+        shrink = submit(estate, 102, 102.015)
+        with pytest.raises(IntegrityError, match="estate_excludes_block"), db.begin_nested():
+            transition(shrink, "approved", 3, "Would exclude part of a block")
+        assert (
+            db.scalar(text("SELECT id FROM gis_current WHERE feature_id=:id"), {"id": second})
+            == adjacent
+        )
+        area, error = db.execute(
+            text("""
+            SELECT area_m2, ST_HausdorffDistance(shape,ST_Transform(ST_Transform(shape,32748),4326))
+            FROM gis_current WHERE id=:id
+        """),
+            {"id": first_id},
+        ).one()
+        assert area == pytest.approx(1_228_000, rel=0.01)
+        assert error < 1e-8
+        scope(reviewer, ids["Lampung"])
+        assert db.scalar(text("SELECT count(*) FROM gis_current")) == 0
+        with pytest.raises(ProgrammingError), db.begin_nested():
+            feature("OTHER")
+
+
+def test_gis_api(client, databases):
+    admin, runtime, ids = databases
+    base = f"/api/tenants/{ids['Bengkulu']}/gis"
+    other = f"/api/tenants/{ids['Lampung']}/gis"
+    assert client.get(base).status_code == 401
+
+    def sign_in(user):
+        assert login(client, user).status_code == 200
+        return {**HEADERS, "X-CSRF-Token": client.get("/api/session").json()["csrf"]}
+
+    def polygon(west, east):
+        ring = [[west, -4], [east, -4], [east, -3.99], [west, -3.99], [west, -4]]
+        return dict(type="Polygon", coordinates=[ring])
+
+    def post(body, status=200):
+        response = client.post(base, headers=headers, json=body)
+        assert response.status_code == status, response.text
+        return response.json()
+
+    def target(row):
+        return {key: row[key] for key in ("feature", "revision", "version")}
+
+    def submit(row):
+        return post(dict(kind="submit", **target(row)))
+
+    def approve(row, status=200):
+        return post(
+            dict(kind="review", decision="approved", reason="Fixture", **target(row)), status
+        )
+
+    with admin.begin() as db:
+        db.execute(text("DELETE FROM gis_reviewers WHERE tenant_id=:t"), dict(t=ids["Bengkulu"]))
+        db.execute(
+            text("""
+            INSERT INTO gis_reviewers SELECT :t,id,'gis_reviewer' FROM accounts
+            WHERE email='admin@example.test'
+        """),
+            dict(t=ids["Bengkulu"]),
+        )
+    headers = sign_in("analyst")
+    geometry = polygon(102, 102.03)
+    estate = dict(
+        kind="create",
+        code="GIS-17",
+        featureType="estate",
+        province="17",
+        origin="synthetic",
+        source="Fixture",
+        geometry=geometry,
+    )
+    assert client.post(base, headers=HEADERS, json=estate).status_code == 403
+    assert client.post(other, headers=headers, json=estate).status_code == 403
+    assert client.get(base + "?bbox=10,1,5,0").status_code == 422
+    assert client.get(base + "?view=history").status_code == 422
+    post(dict(estate, geometry=polygon(181, 182)), 422)
+    post(dict(estate, geometry=polygon(102, 102)), 422)
+    post(dict(estate, source="x" * 524289), 422)
+    post(dict(estate, province="99"), 422)
+    row = post(estate, 201)
+    post(estate, 409)
+    update = dict(
+        kind="save", **target(row), geometry=geometry, origin="synthetic", source="Update"
+    )
+    edited = post(update)
+    assert post(update, 409)["code"] == "gisConflict"
+    pending = submit(edited)
+    approve(pending, 403)
+    assert not client.get(base).json()["features"]
+    assert not client.get(base + "?view=open").json()["features"][0]["properties"]["canReview"]
+    headers = sign_in("admin")
+    assert client.get(base + "?view=open").json()["features"][0]["properties"]["canReview"]
+    approve(pending)
+    approve(pending, 409)
+    assert not client.get(other).json()["features"]
+    assert client.get(other + "?view=history&feature=" + row["feature"]).json()["features"] == []
+    assert (
+        client.get(base + "?bbox=102.02,-4.1,103,-3.75").json()["features"][0]["id"]
+        == row["feature"]
+    )
+    assert not client.get(base + "?bbox=103,-4.1,104,-3.75").json()["features"]
+    assert not client.get(base + "?province=18").json()["features"]
+    assert client.get(base + "/tiles/1/2/0.mvt").status_code == 422
+    path = "/tiles/12/3208/2093.mvt"
+    tile = client.get(base + path)
+    assert tile.status_code == 200 and b"GIS-17" in tile.content
+    assert "no-store" in tile.headers["cache-control"]
+    assert not client.get(other + path).content
+    headers = sign_in("analyst")
+    block = dict(
+        estate,
+        featureType="block",
+        estate=row["feature"],
+        code="B17",
+        geometry=polygon(102, 102.01),
+    )
+    first = submit(post(block, 201))
+    second = submit(post(dict(block, code="B18"), 201))
+    headers = sign_in("admin")
+    approve(first)
+    assert approve(second, 409)["code"] == "gisOverlap"
+    overlaps = client.get(base + "?view=overlaps&feature=" + second["feature"]).json()
+    assert overlaps["features"][0]["properties"]["neighbor"] == first["feature"]
+    post(dict(kind="review", decision="rejected", reason="Overlap", **target(second)))
+    revision = dict(
+        kind="revise",
+        feature=second["feature"],
+        baseRevision=second["revision"],
+        geometry=polygon(102.01, 102.02),
+        source="Correction",
+        origin="synthetic",
+    )
+    post(dict(revision, baseRevision=first["revision"]), 409)
+    revised = submit(post(revision, 201))
+    approve(revised, 403)
+    history = client.get(base + "?view=history&feature=" + second["feature"]).json()["features"]
+    assert [item["properties"]["state"] for item in history] == ["submitted", "rejected"]
+    assert history[1]["properties"]["reason"] == "Overlap"
+    latest = client.get(base + "?view=latest&province=17").json()["features"]
+    assert len(latest) == 3
+    assert [f["id"] for f in latest if f["properties"]["hasEarlier"]] == [second["feature"]]
+    assert all(f["properties"]["parentReady"] for f in latest)
+    assert [f["properties"]["state"] for f in latest if f["id"] == second["feature"]] == [
+        "submitted"
+    ]
+    assert not client.get(other + "?view=latest").json()["features"]
+    page = client.get(base + "?limit=1").json()
+    next_page = client.get(base, params={"before": page["nextBefore"]}).json()
+    assert page["features"][0]["id"] != next_page["features"][0]["id"]
+    headers = sign_in("audit")
+    assert client.get(other).status_code == 200
+    assert client.post(other, json=estate, headers=headers).status_code == 403
+    assert client.get(base + path).status_code == 403
+    with runtime.begin() as db:
+        assert db.scalar(text("SELECT count(*) FROM gis_revisions")) == 0
+
+
+def test_gis_competing_edits_and_pause(databases):
+    _, _, ids = databases
+    settings = Settings(database_url=SecretStr(os.environ["PLANTIQ_DATABASE_URL"]))
+    path = f"/api/tenants/{ids['Lampung']}/gis"
+    shape = dict(
+        type="MultiPolygon",
+        coordinates=[[[[105, -5], [105.01, -5], [105.01, -4.99], [105, -4.99], [105, -5]]]],
+    )
+    fields = dict(geometry=shape, origin="synthetic", source="Test survey")
+
+    def sign_in(browser):
+        assert login(browser).is_success
+        return {**HEADERS, "X-CSRF-Token": browser.get("/api/session").json()["csrf"]}
+
+    with TestClient(create_app(settings)) as first, TestClient(create_app(settings)) as second:
+        headers = sign_in(first)
+        other_headers = sign_in(second)
+        created = first.post(
+            path,
+            headers=headers,
+            json=dict(kind="create", featureType="estate", code="GIS-18", province="18", **fields),
+        )
+        assert created.status_code == 201
+        row = created.json()
+        assert row["areaM2"] == pytest.approx(1_226_000, rel=0.01)
+        barrier = Barrier(2, timeout=10)
+
+        def save(browser, auth, source):
+            body = dict(
+                kind="save", feature=row["feature"], revision=row["revision"], version=1, **fields
+            )
+            body["source"] = source
+            barrier.wait()
+            return browser.post(path, headers=auth, json=body).status_code
+
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            a = workers.submit(save, first, headers, "A")
+            b = workers.submit(save, second, other_headers, "B")
+            statuses = [a.result(), b.result()]
+        assert sorted(statuses) == [200, 409]
+
+    with TestClient(create_app(settings.model_copy(update={"processing_paused": True}))) as paused:
+        headers = sign_in(paused)
+        response = paused.get(path, params={"view": "open", "feature": row["feature"]})
+        saved = response.json()["features"][0]["properties"]
+        assert saved["version"] == 2 and saved["source"] == ("A" if statuses[0] == 200 else "B")
+        submit = dict(kind="submit", feature=row["feature"], revision=row["revision"], version=2)
+        assert paused.post(path, headers=headers, json=submit).status_code == 503
+
+
+def test_gmail_auditor(databases, client, monkeypatch):
+    admin, runtime, ids = databases
+    path = f"/api/tenants/{ids['Lampung']}/members"
+    other = f"/api/tenants/{ids['Bengkulu']}/members"
+    email = f"fixture{uuid4().hex[:10]}@gmail.com"
+    body = {"email": email.upper()}
+    assert client.post(path, json=body).status_code == 401
+    session = login(client).json()
+    headers = {**HEADERS, "X-CSRF-Token": session["csrf"]}
+    assert client.post(path, json=body, headers=HEADERS).status_code == 403
+    assert client.post(other, json=body, headers=headers).status_code == 403
+    for invalid in [{"email": "test@example.test"}, {**body, "role": "admin"}]:
+        assert client.post(path, json=invalid, headers=headers).status_code == 422
+    with runtime.begin() as db:
+        assert not db.scalar(text("SELECT add_gmail_auditor(:e)"), {"e": email})
+    with admin.begin() as db:
+        db.execute(
+            text("INSERT INTO accounts(email,active) VALUES ('disabled.fixture@gmail.com',false)")
+        )
+    assert (
+        client.post(path, json={"email": "disabled.fixture@gmail.com"}, headers=headers).status_code
+        == 409
+    )
+    result = client.post(path, json=body, headers=headers)
+    assert result.status_code == 201 and result.json() == {"email": email, "role": "auditor"}
+    assert client.post(path, json=body, headers=headers).status_code == 409
+    assert result.json() in client.get(path).json()
+    events = client.get(path.replace("/members", "/audit")).json()
+    assert sum(e["action"] == "memberAdd" and e["allowed"] for e in events) == 1
+    cfg = Settings(
+        database_url=SecretStr("unused"),
+        origin=URL,
+        google_client_id="1234-example.apps.googleusercontent.com",
+    )
+    with TestClient(create_app(cfg, runtime)) as guest:
+        nonce = guest.post("/api/google/challenge", headers=HEADERS).json()["nonce"]
+        claims = {"email": email, "email_verified": True, "nonce": nonce, "sub": str(uuid4())}
+        monkeypatch.setattr(google_login, "verified_claims", lambda *_: claims)
+        account = guest.post(
+            "/api/google/login", json={"credential": "fake"}, headers=HEADERS
+        ).json()
+        assert [(t["name"], t["role"]) for t in account["tenants"]] == [("Lampung", "auditor")]
+        assert "gisWrite" not in account["tenants"][0]["permissions"]
+        assert guest.get(path).status_code == 403
+        assert (
+            guest.post(
+                path, json=body, headers={**HEADERS, "X-CSRF-Token": account["csrf"]}
+            ).status_code
+            == 403
+        )
 
 
 def test_revoke(databases, client):

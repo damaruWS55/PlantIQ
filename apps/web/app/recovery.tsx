@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { ArrowLeft, Mail, LockKeyhole, KeyRound } from "lucide-react";
 import { api, message } from "./api";
+import Required from "./required";
 
 export default function Recovery({
   initial,
@@ -56,7 +57,7 @@ export default function Recovery({
       <p role="status" key={delivery}>
         {t(sent ? "codeSent" : "recoverIntro")}
       </p>
-      <label htmlFor="address">{t("email")}</label>
+      <label htmlFor="address"><Required>{t("email")}</Required></label>
       <div className="field">
         <Mail size={18} />
         <input
@@ -74,7 +75,7 @@ export default function Recovery({
       {sent && (
         <>
           <div className="password-line">
-            <label htmlFor="code">{t("otp")}</label>
+            <label htmlFor="code"><Required>{t("otp")}</Required></label>
             <button type="button" onClick={send} disabled={busy}>
               {t("resend")}
             </button>
@@ -95,7 +96,7 @@ export default function Recovery({
           {(["password", "confirm"] as const).map((name) => (
             <div key={name}>
               <label htmlFor={name}>
-                {t(name === "password" ? "newPassword" : "repeatPassword")}
+                <Required>{t(name === "password" ? "newPassword" : "repeatPassword")}</Required>
               </label>
               <div className="field">
                 <LockKeyhole size={18} />

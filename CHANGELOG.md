@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Added migration 0008 and an admin-only Gmail form for read-only Auditor membership in the current organization. No email is sent. Existing roles, disabled accounts and local passwords are preserved.
+
+- Moved the web and API functions to Singapore. Anonymous visitors see the sign-in form immediately. A successful sign-in includes the first workspace. Boundary reviews skip unnecessary history reads and show the reason and feature code in a confirmation dialog. Aligned phone controls and marked required fields across the app.
+
+- Published the Phase 4 API and web client to the existing Vercel Hobby projects. Added a boundary review queue with a map, overlap checks, decision reasons and history. Submitted six synthetic boundaries across Lampung and Bengkulu for independent review on Neon.
+
+- Added the responsive OpenLayers map with a standard OpenStreetMap basemap, tenant and province filters, approved block selection, on-device measurements, and draft creation from drawing, GeoJSON or KML. The existing simulated plans remain available separately.
+
+- Applied Alembic 0007 to the local demo and Neon after a tested encrypted application data backup. Added tenant-scoped estate and block endpoints for GeoJSON editing, independent review, revision history, viewport searches, overlaps and vector tiles on the Phase 4 branch.
+
+- Recorded [52 Phase 4 GIS decisions](docs/phases/phase-4.md) covering boundary revisions, imagery retention, free quotas, terrain, vegetation, roads, water, map controls, cartography and on-device exports, with proposed checks for Lampung and Bengkulu.
+
 - Added separate UTC first-seen times for rainfall and temperature to weather ZIPs. Repeated loads preserve unchanged values' timestamps, and corrections update only the affected variable.
 
 - Added the Docker Compose demo and a persistent Prefect schedule. Transient morning failures receive one delayed retry per affected weather point. The QA report separates manual work and retries from the six scheduled slots.

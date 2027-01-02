@@ -91,6 +91,11 @@ test("Google button posts the credential and offers retry on rejection", async (
 test("localized login, tenant permissions, audit, refresh and sign out", async ({ page }) => {
   const password = process.env.DEMO_PASSWORD;
   if (!password) throw new Error("Set DEMO_PASSWORD for the isolated demo");
+  const redundant: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path === "/api/session" || path.endsWith("/workspace")) redundant.push(path);
+  });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
@@ -110,6 +115,8 @@ test("localized login, tenant permissions, audit, refresh and sign out", async (
   await page.locator("#password").fill(password);
   await page.getByRole("button", { name: id.login, exact: true }).click();
   const tenant = page.locator(".field-scope select").first();
+  await expect(tenant).toBeVisible();
+  expect(redundant).toEqual([]);
   await tenant.selectOption({ label: "Lampung" });
   await expect(page.locator(".priority-list")).toContainText("KLB-01");
   await capture("workspace-mobile");
@@ -280,6 +287,9 @@ test("local password recovery handles sender status, retry, errors and success",
 
 test("offline login shows a single error and can retry Google setup", async ({ page }) => {
   let unavailable = true;
+  await page.context().addCookies([
+    { name: "plantiq_local", value: "fixture", url: "http://127.0.0.1:3100", httpOnly: true },
+  ]);
   await page.route("**/api/session", (route) =>
     route.fulfill(
       unavailable

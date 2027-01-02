@@ -18,6 +18,7 @@ import Landscape from "./landscape";
 import Recovery from "./recovery";
 import Preferences from "./preferences";
 import { api, message } from "./api";
+import Required from "./required";
 import FieldWorkspace from "./field-workspace";
 
 type Tab =
@@ -30,8 +31,13 @@ type Tab =
   | "sites"
   | "siteWrite"
   | "siteExport";
-type Tenant = { id: string; name: string; role: string; permissions: Tab[] };
+type Tenant = { id: string; name: string; role: string; permissions: Tab[]; region?: Region };
 type Session = { email: string; csrf: string; tenants: Tenant[] };
+async function signIn(path: string, values: object) {
+  const result = await api<Session | {ok: true}>(path, values);
+  // Keep login working during a rolling release with the earlier API.
+  return "tenants" in result ? result : api<Session>("session");
+}
 type Region = { name: string; latitude: number; longitude: number };
 type Member = { email: string; role: string };
 type EventRow = { time: string; role: string; action: string; allowed: boolean };
@@ -74,8 +80,7 @@ function Login({
       setBusy(true);
       setProblem("");
       try {
-        await api("google/login", { credential });
-        onLogin(await api<Session>("session"));
+        onLogin(await signIn("google/login", { credential }));
       } catch (e) {
         setProblem(message(e));
       } finally {
@@ -104,8 +109,7 @@ function Login({
     setBusy(true);
     setProblem("");
     try {
-      await api("login", values);
-      onLogin(await api<Session>("session"));
+      onLogin(await signIn("login", values));
     } catch (e) {
       setProblem(message(e));
     } finally {
@@ -154,7 +158,7 @@ function Login({
                 {t("resetDone")}
               </p>
             )}
-            <label htmlFor="email">{t("email")}</label>
+            <label htmlFor="email"><Required>{t("email")}</Required></label>
             <div className="field">
               <Mail size={19} />
               <input
@@ -170,7 +174,7 @@ function Login({
               />
             </div>
             <div className="password-line">
-              <label htmlFor="password">{t("password")}</label>
+              <label htmlFor="password"><Required>{t("password")}</Required></label>
               <button
                 type="button"
                 disabled={busy}
@@ -226,14 +230,71 @@ function Login({
   );
 }
 
+function GmailAccess({ tenant, csrf, added }: {
+  tenant: Tenant;
+  csrf: string;
+  added: (member: Member) => void;
+}) {
+  const t = useTranslations();
+  const [address, setAddress] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState("");
+  const [saved, setSaved] = useState("");
+  const email = address.trim().toLowerCase();
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setSaved("");
+    if (!/^[a-z0-9]+([.][a-z0-9]+)*@gmail[.]com$/.test(email)) {
+      setFailure("memberGmailOnly");
+      return;
+    }
+    if (!window.confirm(t("memberConfirm", { email, organization: tenant.name }))) return;
+    setBusy(true);
+    setFailure("");
+    try {
+      const member = await api<Member>("tenants/" + tenant.id + "/members", { email }, csrf);
+      added(member);
+      setSaved(email);
+      setAddress("");
+    } catch (e) {
+      setFailure(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="member-invite" onSubmit={submit}>
+      <label htmlFor="gmail"><Required>{t("memberGmail")}</Required></label>
+      <p id="member-help">{t("memberHint", { organization: tenant.name })}</p>
+      <div>
+        <input type="email" id="gmail" autoComplete="off" autoCapitalize="none"
+          required maxLength={254} value={address} disabled={busy}
+          aria-describedby="member-help" onChange={(event) => {
+            setAddress(event.target.value);
+            setFailure("");
+            setSaved("");
+          }} />
+        <button className="field-primary" disabled={busy || !email}>
+          {t(busy ? "grSaving" : "memberAdd")}
+        </button>
+      </div>
+      {failure && <p role="alert" className="error">{t(failure)}</p>}
+      {saved && <p role="status">{t("memberSaved", { email: saved, organization: tenant.name })}</p>}
+    </form>
+  );
+}
+
 function Content({
   tenant,
   tab,
   expired,
+  csrf,
 }: {
   tenant: Tenant;
   tab: "members" | "audit";
   expired: () => void;
+  csrf: string;
 }) {
   const t = useTranslations();
   const fmt = useFormatter();
@@ -265,6 +326,10 @@ function Content({
   const audit = tab === "audit";
   return (
     <div className="records">
+      {!audit && tenant.role === "admin" && (
+        <GmailAccess tenant={tenant} csrf={csrf} added={(member) =>
+          setData([member, ...(data as Member[])])} />
+      )}
       {audit && <p>{t("latest")}</p>}
       <div className="overflow-x-auto">
         <table aria-label={t(tab)}>
@@ -361,11 +426,12 @@ function ScopedWorkspace({
   scopeControls: React.ReactNode;
   header: React.ReactNode;
 }) {
-  const [region, setRegion] = useState<Region>();
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [region, setRegion] = useState<Region | undefined>(tenant.region);
+  const [status, setStatus] = useState<"loading" | "ready" | "error">(tenant.region ? "ready" : "loading");
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    if (tenant.region && attempt === 0) return;
     let active = true;
     api<Region>("tenants/" + tenant.id + "/workspace")
       .then((value) => {
@@ -382,7 +448,7 @@ function ScopedWorkspace({
     return () => {
       active = false;
     };
-  }, [tenant.id, expired, attempt]);
+  }, [tenant.id, tenant.region, expired, attempt]);
 
   return (
     <FieldWorkspace
@@ -397,7 +463,7 @@ function ScopedWorkspace({
         setStatus("loading");
         setAttempt((value) => value + 1);
       }}
-      adminContent={(page) => <Content key={page} tenant={tenant} tab={page} expired={expired} />}
+      adminContent={(page) => <Content key={page} tenant={tenant} tab={page} expired={expired} csrf={csrf} />}
       scopeControls={scopeControls}
       signOut={signOut}
       account={account}
@@ -419,6 +485,7 @@ function Shell({
 }) {
   const t = useTranslations();
   const [id, setId] = useState(account.tenants[0]?.id);
+  const [switched, setSwitched] = useState(false);
   const active = account.tenants.find((tenant) => tenant.id === id);
   const header = (
     <>
@@ -434,14 +501,14 @@ function Shell({
           csrf={account.csrf}
           header={header}
           key={account.email + ":" + active.id}
-          tenant={active}
+          tenant={switched ? { ...active, region: undefined } : active}
           expired={expired}
           account={account.email}
           signOut={signOut}
           scopeControls={
             <label>
               {t("choose")}
-              <select value={id} onChange={(e) => setId(e.target.value)}>
+              <select value={id} onChange={(e) => { setSwitched(true); setId(e.target.value); }}>
                 {account.tenants.map((tenant) => (
                   <option key={tenant.id} value={tenant.id}>
                     {tenant.name}
@@ -466,15 +533,16 @@ function Shell({
   );
 }
 
-function Screen({ dark, preferences }: { dark: boolean; preferences: React.ReactNode }) {
+function Screen({ dark, preferences, checkSession }: { dark: boolean; preferences: React.ReactNode; checkSession: boolean }) {
   const t = useTranslations();
-  const [account, setAccount] = useState<Session | null>();
+  const [account, setAccount] = useState<Session | null | undefined>(checkSession ? undefined : null);
   const [problem, setProblem] = useState("");
   const [expired] = useState(() => () => {
     setAccount(null);
     setProblem("session");
   });
   useEffect(() => {
+    if (!checkSession) return;
     let active = true;
     api<Session>("session")
       .then((value) => {
@@ -488,7 +556,7 @@ function Screen({ dark, preferences }: { dark: boolean; preferences: React.React
     return () => {
       active = false;
     };
-  }, []);
+  }, [checkSession]);
   async function signOut() {
     try {
       await api("logout", {}, account?.csrf);
@@ -527,9 +595,11 @@ function Screen({ dark, preferences }: { dark: boolean; preferences: React.React
 export default function Portal({
   initial,
   initialDark,
+  checkSession,
 }: {
   initial: Locale;
   initialDark: boolean;
+  checkSession: boolean;
 }) {
   const [dark, setDark] = useState(initialDark);
   function toggle() {
@@ -547,6 +617,7 @@ export default function Portal({
   return (
     <NextIntlClientProvider locale={locale} messages={catalogs[locale]} timeZone="Asia/Jakarta">
       <Screen
+        checkSession={checkSession}
         dark={dark}
         preferences={
           <Preferences locale={locale} change={switchLocale} dark={dark} toggle={toggle} />

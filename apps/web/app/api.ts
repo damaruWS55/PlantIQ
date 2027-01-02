@@ -19,8 +19,9 @@ export async function downloadZip(path: string, filename: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 
-export async function api<T>(path: string, body?: object, csrf?: string): Promise<T> {
+export async function api<T>(path: string, body?: object, csrf?: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch("/api/" + path, {
+    signal,
     cache: "no-store",
     method: body ? "POST" : "GET",
     headers: body

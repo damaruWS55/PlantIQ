@@ -1,15 +1,17 @@
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from secrets import compare_digest, token_urlsafe
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, FastAPI, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, RootModel, SecretStr, ValidationError
 from sqlalchemy import Connection, Engine, create_engine, text
+from sqlalchemy.exc import DBAPIError
 
-from plantiq import google_login, recovery, sites, weather
+from plantiq import gis, google_login, recovery, sites, weather
 from plantiq.access import PERMISSIONS, audit, authenticate, digest, identify, scope, throttle
 from plantiq.config import Settings
 
@@ -18,6 +20,11 @@ class Credentials(BaseModel):
     model_config = ConfigDict(extra="forbid")
     email: str = Field(min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+$")
     password: SecretStr = Field(min_length=1, max_length=256)
+
+
+class GmailMember(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    email: str = Field(max_length=254, pattern=r"(?i)^[a-z0-9]+([.][a-z0-9]+)*@gmail[.]com$")
 
 
 class GoogleCredential(BaseModel):
@@ -38,6 +45,22 @@ def error(code: str, status: int) -> JSONResponse:
 
 def csrf(token: str) -> str:
     return digest("csrf:" + token)
+
+
+class BoundaryInput(RootModel[gis.Command]):
+    pass
+
+
+async def boundary_input(request: Request) -> gis.Command:
+    payload = bytearray()
+    async for chunk in request.stream():
+        if len(payload) + len(chunk) > 524288:
+            raise RequestValidationError([])
+        payload.extend(chunk)
+    try:
+        return BoundaryInput.model_validate_json(payload).root
+    except ValidationError:
+        raise RequestValidationError([]) from None
 
 
 def stored_zip(
@@ -107,6 +130,8 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
+        if "/gis" in request.url.path:
+            return error("gisInvalid", 422)
         return error("invalid", 422)
 
     def valid_origin(request: Request) -> bool:
@@ -116,6 +141,39 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
 
     def cookie(request: Request) -> str:
         return request.cookies.get(cfg.cookie, "")
+
+    def session_payload(db: Connection, token: str) -> JSONResponse:
+        actor = identify(db, token)
+        if not actor:
+            return error("session", 401)
+        if throttle(db, "actor:" + str(actor.id), 120):
+            audit(db, "limit", False, actor.id)
+            return error("limited", 429)
+        memberships = db.execute(
+            text("SELECT tenant_id, role FROM memberships ORDER BY tenant_id")
+        ).all()
+        workspaces: list[dict[str, object]] = []
+        for tenant_id, role in memberships:
+            if role not in PERMISSIONS:
+                continue
+            # Keep the RLS scope local to this transaction, one organization at a time.
+            db.execute(text("SELECT set_config('plantiq.tenant',:t,true)"), {"t": str(tenant_id)})
+            row = db.execute(
+                text("""
+                SELECT name, ST_X(center) AS longitude, ST_Y(center) AS latitude
+                FROM tenants WHERE id=:t
+                """),
+                {"t": tenant_id},
+            ).first()
+            if not row:
+                continue
+            item: dict[str, object] = dict(
+                id=str(tenant_id), name=row.name, role=role, permissions=PERMISSIONS[role]
+            )
+            if not workspaces and "workspace" in PERMISSIONS[role]:
+                item["region"] = dict(row._mapping)
+            workspaces.append(item)
+        return reply(dict(ok=True, email=actor.email, csrf=csrf(token), tenants=workspaces))
 
     def issue_session(db: Connection, request: Request, actor_id: UUID) -> JSONResponse:
         token = token_urlsafe(32)
@@ -130,7 +188,10 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
             """),
             {"digest": digest(token), "actor": actor_id},
         )
-        response = reply({"ok": True})
+        response = session_payload(db, token)
+        if response.status_code != 200:
+            db.execute(text("DELETE FROM sessions WHERE digest=:key"), {"key": digest(token)})
+            return response
         response.set_cookie(
             cfg.cookie,
             token,
@@ -298,29 +359,11 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
 
     @routes.get("/session")
     def session(request: Request) -> JSONResponse:
+        token = cookie(request)
+        if not token:
+            return error("session", 401)
         with pool.begin() as db:
-            token = cookie(request)
-            actor = identify(db, token)
-            if not actor:
-                return error("session", 401)
-            if throttle(db, "actor:" + str(actor.id), 120):
-                audit(db, "limit", False, actor.id)
-                return error("limited", 429)
-            workspaces = []
-            ids = (
-                db.execute(text("SELECT tenant_id FROM memberships ORDER BY tenant_id"))
-                .scalars()
-                .all()
-            )
-            for tenant_id in ids:
-                role = scope(db, tenant_id)
-                if role not in PERMISSIONS:
-                    continue
-                name = db.execute(text("SELECT name FROM tenants")).scalar_one()
-                workspaces.append(
-                    dict(id=str(tenant_id), name=name, role=role, permissions=PERMISSIONS[role])
-                )
-            return reply(dict(email=actor.email, csrf=csrf(token), tenants=workspaces))
+            return session_payload(db, token)
 
     @routes.post("/tenants/{tenant_id}/sites")
     def write_site(request: Request, tenant_id: UUID, body: sites.Command) -> Response:
@@ -352,6 +395,139 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
             if not result:
                 return error("siteConflict", 409)
             return reply({"id": str(result)}, 201)
+
+    def spatial(
+        request: Request,
+        tenant_id: UUID,
+        operation: gis.Command | gis.Search | gis.Filters,
+        tile_coords: tuple[int, int, int] | None = None,
+    ) -> Response:
+        writing = not isinstance(operation, gis.Filters)
+        permission = "gisWrite" if writing else "gis"
+        event = "gisReview" if isinstance(operation, gis.Review) else permission
+        with pool.begin() as db:
+            token = cookie(request)
+            actor = identify(db, token)
+            if not actor:
+                return error("session", 401)
+            role = scope(db, tenant_id)
+            if not role or permission not in PERMISSIONS[role]:
+                audit(db, event, False, actor.id, tenant_id if role else None, role)
+                return error("denied", 403)
+            if writing and (
+                not valid_origin(request)
+                or not compare_digest(
+                    request.headers.get("x-csrf-token", "").encode(), csrf(token).encode()
+                )
+            ):
+                audit(db, "csrf", False, actor.id, tenant_id, role)
+                return error("csrf", 403)
+            if throttle(db, "actor:" + str(actor.id), 120) or throttle(
+                db, "tenant:" + str(tenant_id), 600
+            ):
+                audit(db, "limit", False, actor.id, tenant_id, role)
+                return error("limited", 429)
+            if writing and cfg.processing_paused:
+                audit(db, event, False, actor.id, tenant_id, role)
+                return error("gisPaused", 503)
+            try:
+                with db.begin_nested():
+                    db.execute(text("SET LOCAL statement_timeout='5s'"))
+                    if isinstance(operation, gis.Search):
+                        result: Response = reply(gis.browse(db, actor.id, operation))
+                    elif isinstance(operation, gis.Filters):
+                        assert tile_coords is not None
+                        result = Response(
+                            gis.tile(db, operation, *tile_coords),
+                            media_type="application/vnd.mapbox-vector-tile",
+                            headers={"Cache-Control": "private, no-store"},
+                        )
+                    else:
+                        changed = gis.change(db, tenant_id, operation)
+                        if changed is None:
+                            result = error("gisConflict", 409)
+                        else:
+                            result = reply(
+                                changed,
+                                201 if isinstance(operation, (gis.Create, gis.Revise)) else 200,
+                            )
+            except DBAPIError as exc:
+                state = getattr(exc.orig, "sqlstate", None)
+                if state == "42501":
+                    result = error("denied", 403)
+                elif state in {"23505", "23503", "40001"}:
+                    result = error("gisConflict", 409)
+                elif state == "23514":
+                    reason = getattr(getattr(exc.orig, "diag", None), "message_primary", "")
+                    if reason == "block_overlap":
+                        result = error("gisOverlap", 409)
+                    elif reason in {"outside_estate", "estate_excludes_block"}:
+                        result = error("gisOutside", 409)
+                    else:
+                        result = error("gisInvalid", 422)
+                elif state in {"57014", "55P03", "40P01"}:
+                    result = error("fieldLoadError", 503)
+                else:
+                    raise
+            # Avoid writing one audit row per successful tile request.
+            if tile_coords is None or result.status_code >= 400:
+                audit(db, event, result.status_code < 400, actor.id, tenant_id, role)
+            return result
+
+    @routes.get("/tenants/{tenant_id}/gis")
+    def boundaries(
+        request: Request, tenant_id: UUID, params: Annotated[gis.Search, Query()]
+    ) -> Response:
+        return spatial(request, tenant_id, params)
+
+    @routes.get("/tenants/{tenant_id}/gis/tiles/{z}/{x}/{y}.mvt")
+    def boundary_tile(
+        request: Request,
+        tenant_id: UUID,
+        z: int,
+        x: int,
+        y: int,
+        filters: Annotated[gis.Filters, Query()],
+    ) -> Response:
+        if not (0 <= z <= 22 and 0 <= x < 2**z and 0 <= y < 2**z):
+            return error("gisInvalid", 422)
+        return spatial(request, tenant_id, filters, (z, x, y))
+
+    @routes.post("/tenants/{tenant_id}/gis")
+    def write_boundary(
+        request: Request, tenant_id: UUID, body: Annotated[gis.Command, Depends(boundary_input)]
+    ) -> Response:
+        return spatial(request, tenant_id, body)
+
+    @routes.post("/tenants/{tenant_id}/members")
+    def add_member(request: Request, tenant_id: UUID, body: GmailMember) -> Response:
+        with pool.begin() as db:
+            token = cookie(request)
+            actor = identify(db, token)
+            if not actor:
+                return error("session", 401)
+            role = scope(db, tenant_id)
+            if role != "admin":
+                audit(db, "memberAdd", False, actor.id, tenant_id if role else None, role)
+                return error("denied", 403)
+            if not valid_origin(request) or not compare_digest(
+                request.headers.get("x-csrf-token", "").encode(), csrf(token).encode()
+            ):
+                audit(db, "csrf", False, actor.id, tenant_id, role)
+                return error("csrf", 403)
+            if cfg.processing_paused:
+                audit(db, "memberAdd", False, actor.id, tenant_id, role)
+                return error("memberPaused", 503)
+            if throttle(db, "member:" + str(actor.id), 10):
+                audit(db, "limit", False, actor.id, tenant_id, role)
+                return error("limited", 429)
+            added = db.scalar(
+                text("SELECT public.add_gmail_auditor(:email)"), {"email": body.email.lower()}
+            )
+            audit(db, "memberAdd", bool(added), actor.id, tenant_id, role)
+            if not added:
+                return error("memberUnavailable", 409)
+            return reply({"email": body.email.lower(), "role": "auditor"}, 201)
 
     @routes.get("/tenants/{tenant_id}/{action}")
     def read(request: Request, tenant_id: UUID, action: str) -> Response:

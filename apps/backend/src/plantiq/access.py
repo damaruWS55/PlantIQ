@@ -19,8 +19,10 @@ PERMISSIONS: dict[Role, tuple[str, ...]] = {
         "sites",
         "siteWrite",
         "siteExport",
+        "gis",
+        "gisWrite",
     ),
-    "auditor": ("workspace", "audit", "weatherSummary", "sites"),
+    "auditor": ("workspace", "audit", "weatherSummary", "sites", "gis"),
     "analyst": (
         "workspace",
         "weatherSummary",
@@ -29,6 +31,8 @@ PERMISSIONS: dict[Role, tuple[str, ...]] = {
         "sites",
         "siteWrite",
         "siteExport",
+        "gis",
+        "gisWrite",
     ),
 }
 

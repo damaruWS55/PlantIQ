@@ -3,6 +3,9 @@ import id from "../../../locales/id-ID.json";
 
 test("weather selection, run details, mobile layout and scoped download", async ({ page }) => {
   const permissions = ["workspace", "weatherSummary", "weatherData", "weatherExport"];
+  await page.context().addCookies([
+    { name: "plantiq_local", value: "fixture", url: "http://127.0.0.1:3100", httpOnly: true },
+  ]);
   await page.route("**/api/session", (r) =>
     r.fulfill({
       json: {

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
+import dynamic from "next/dynamic";
 import {
   ArrowLeft,
   ArrowRight,
@@ -41,6 +42,9 @@ import { EstateMap, ParcelPlan } from "./estate-map";
 import { useLegend } from "./legend";
 import Weather from "./weather";
 import Sites from "./sites";
+
+const BoundaryMap = dynamic(() => import("./boundary-map"), { ssr: false });
+const BoundaryReview = dynamic(() => import("./boundary-review"), { ssr: false });
 
 type AdminPage = "audit" | "members";
 type Page =
@@ -235,6 +239,7 @@ export default function FieldWorkspace({
   }, []);
   const [page, setPage] = useState<Page>("fieldOverview");
   const [province, setProvince] = useState("");
+  const [mapMode, setMapMode] = useState(permissions.includes("gis") ? "gis" : "plans");
   const [blockSearch, setBlockSearch] = useState("");
   const [alertSearch, setAlertSearch] = useState("");
   const [blockFilters, setBlockFilters] = useState(emptyFilters);
@@ -605,7 +610,7 @@ export default function FieldWorkspace({
               <h1 ref={heading} tabIndex={-1}>
                 {title}
               </h1>
-              {!isAdmin && page !== "weatherData" && (
+              {!isAdmin && page !== "weatherData" && !(showMap && mapMode !== "plans") && (
                 <span className="field-demo-note">{t("fieldDemo")}</span>
               )}
             </div>
@@ -657,13 +662,38 @@ export default function FieldWorkspace({
           {showMap && (
             <section className="map-panel" aria-label={t("fieldMap")}>
               <div className="map-toolbar">
-                <p className="map-caption">
-                  {selectedEstate ? t("estateNote") : t("fieldMapNote")}
-                </p>
+                {selectedEstate ? <p className="map-caption">{t("estateNote")}</p> : (
+                  <div className="gis-mode" role="group" aria-label={t("fieldMap")}>
+                    <button aria-pressed={mapMode === "gis"} onClick={() => setMapMode("gis")}>
+                      <MapIcon size={17} aria-hidden />{t("gisMap")}
+                    </button>
+                    {permissions.includes("gis") && (
+                      <button aria-pressed={mapMode === "review"} onClick={() => setMapMode("review")}>
+                        {t("grTitle")}
+                      </button>
+                    )}
+                    <button aria-pressed={mapMode === "plans"} onClick={() => setMapMode("plans")}>
+                      {t("gisPlans")}
+                    </button>
+                  </div>
+                )}
                 {scope}
               </div>
+              {!selectedEstate && mapMode === "plans" && <p className="map-caption">{t("fieldMapNote")}</p>}
               {status === "ready" &&
-                (selectedEstate ? (
+                (mapMode === "review" ? (
+                  <BoundaryReview key={tenantId + ":" + province} tenant={tenantId}
+                    province={province} csrf={csrf} canWrite={permissions.includes("gisWrite")} />
+                ) : mapMode === "gis" ? (
+                  <BoundaryMap
+                    key={tenantId + ":" + province}
+                    tenant={tenantId}
+                    province={province}
+                    account={account}
+                    csrf={csrf}
+                    permissions={permissions}
+                  />
+                ) : selectedEstate ? (
                   <EstateMap
                     legend={legend}
                     parcels={blocks.filter((block) => block.estate === selectedEstate)}

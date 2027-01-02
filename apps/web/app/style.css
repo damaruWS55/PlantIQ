@@ -9,6 +9,44 @@
 @import "./field-workspace.css";
 @import "./weather.css";
 @import "./sites.css";
+@import "./boundary-map.css";
+@import "./boundary-review.css";
+
+.required-mark::after {
+  content: "*";
+  margin-inline-start: 0.24em;
+  color: light-dark(#bf192e, #ff7683);
+  font-weight: 750;
+}
+.member-invite {
+  width: 100%;
+  display: grid;
+  gap: 8px;
+  margin-bottom: 20px;
+  overflow-wrap: anywhere;
+}
+.member-invite label { margin: 0; }
+.member-invite p { font-size: 14px; color: var(--muted); }
+.member-invite p[role="alert"] { color: var(--error); }
+.member-invite p[role="status"] { color: var(--pine); }
+.member-invite > div { display: flex; gap: 8px; flex-wrap: wrap; }
+.member-invite input {
+  flex: 1 1 240px;
+  min-width: 0;
+  max-width: 420px;
+  min-height: 44px;
+  border: 1px solid var(--control);
+  border-radius: 8px;
+  padding-inline: 12px;
+  color: var(--ink);
+  background: var(--color-paper);
+  font-size: 16px;
+}
+.member-invite button { justify-content: center; }
+@media (max-width: 600px) {
+  .member-invite > div { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .member-invite input, .member-invite button { width: 100%; max-width: none; }
+}
 
 html,
 body {

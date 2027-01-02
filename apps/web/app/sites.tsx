@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { api, downloadZip, message } from "./api";
+import Required from "./required";
 import { provinces } from "./field-data";
 
 type Province = keyof typeof provinces;
@@ -379,7 +380,7 @@ export default function Sites({ tenant, province, csrf, permissions, onWeather }
             {editor === "create" ? (
               <>
                 <label>
-                  {t("siteCode")}
+                  <Required>{t("siteCode")}</Required>
                   <input
                     name="code"
                     required
@@ -389,7 +390,7 @@ export default function Sites({ tenant, province, csrf, permissions, onWeather }
                   />
                 </label>
                 <label>
-                  {t("fieldProvince")}
+                  <Required>{t("fieldProvince")}</Required>
                   <select name="province" required>
                     {options.map((p) => (
                       <option key={p} value={p}>
@@ -412,9 +413,9 @@ export default function Sites({ tenant, province, csrf, permissions, onWeather }
                   </select>
                 </label>
                 <label key={attribute}>
-                  {t("siteValue")} {profile?.units[attribute]}
+                  <Required>{t("siteValue")} {profile?.units[attribute]}</Required>
                   {choices[attribute] ? (
-                    <select name="value">
+                    <select name="value" required>
                       {choices[attribute].map((k) => (
                         <option key={k} value={k}>
                           {t(k)}
@@ -433,7 +434,7 @@ export default function Sites({ tenant, province, csrf, permissions, onWeather }
                   )}
                 </label>
                 <label>
-                  {t("siteObserved")}
+                  <Required>{t("siteObserved")}</Required>
                   <input
                     type="date"
                     name="observed"
@@ -442,7 +443,7 @@ export default function Sites({ tenant, province, csrf, permissions, onWeather }
                   />
                 </label>
                 <label>
-                  {t("siteSource")}
+                  <Required>{t("siteSource")}</Required>
                   <input name="source" required maxLength={120} />
                 </label>
               </>
@@ -450,7 +451,7 @@ export default function Sites({ tenant, province, csrf, permissions, onWeather }
               review && (
                 <>
                   <label>
-                    {label(review.attribute)} · {date(review.observed)}
+                    <Required>{label(review.attribute)} · {date(review.observed)}</Required>
                     <select name="chosen" required defaultValue="">
                       <option value="" disabled>
                         {t("siteChoose")}
@@ -463,7 +464,7 @@ export default function Sites({ tenant, province, csrf, permissions, onWeather }
                     </select>
                   </label>
                   <label>
-                    {t("siteReason")}
+                    <Required>{t("siteReason")}</Required>
                     <textarea name="reason" required maxLength={500} />
                   </label>
                 </>

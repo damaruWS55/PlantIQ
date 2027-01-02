@@ -29,7 +29,7 @@ type Preferences = { styles: LegendStyles; hidden: Record<string, Layer[]> };
 
 // A small, stable namespace for display preferences, never an authorization check.
 // The current session has no user ID. Keep raw email and session credentials out of storage.
-function legendKey(account: string, tenant: string) {
+export function legendKey(account: string, tenant: string) {
   let hash = 0xcbf29ce484222325n;
   for (const byte of new TextEncoder().encode(JSON.stringify([account, tenant]))) {
     hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
